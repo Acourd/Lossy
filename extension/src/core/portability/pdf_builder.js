@@ -132,13 +132,11 @@
   // Estimador de ancho de caracteres para fuentes Helvetica (proporcional) y Courier (monoespacio)
   function estimateHelveticaCharWidth(ch) {
     if (ch === '\t') return 0.28 * 4;
-    if ('ÆŒ‰™—'.includes(ch)) return 1.02;
-    if ('æœ…'.includes(ch)) return 0.90;
     if (WIN_ANSI_MAP[ch]) {
       const mapped = WIN_ANSI_MAP[ch];
       if (mapped.startsWith('\\')) {
-        if ('ÆŒ‰™—'.includes(ch)) return 1.02;
-        if ('æœ…'.includes(ch)) return 0.90;
+        if (ch === 'Æ') return 1.02;
+        if (ch === 'æ') return 0.90;
         return 0.78;
       }
       let sum = 0;
@@ -152,6 +150,8 @@
       for (const t of tag) sum += estimateHelveticaCharWidth(t);
       return sum;
     }
+    if (ch === 'Æ') return 1.02;
+    if (ch === 'æ') return 0.90;
     if (ch === '@') return 1.02;
     if (ch === 'W') return 0.95;
     if (ch === '%') return 0.89;

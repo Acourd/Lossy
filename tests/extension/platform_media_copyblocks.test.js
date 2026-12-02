@@ -236,6 +236,23 @@ test('P2 ronda 2: PDF envuelve 100 W en TEXTO COPIABLE sin rebasar ancho A4; SVG
     }
   }
 
+  for (const ch of ['Œ', '‰', '™', 'œ']) {
+    const chConv = {
+      canonicalId: `conv_wide_u_${ch.codePointAt(0)}`,
+      title: `Ancho U+${ch.codePointAt(0)}`,
+      source: { platform: 'chatgpt', conversationId: `wide_u_${ch.codePointAt(0)}` },
+      messages: [{ id: 'm1', role: 'assistant', content: { text: `\`\`\`text\n${ch.repeat(100)}\n\`\`\`` } }]
+    };
+    const chPdf = Buffer.from(PdfBuilder.buildPdf(chConv)).toString('latin1');
+    const tag = `\\[U\\+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\\]`;
+    const runs = chPdf.match(new RegExp(`\\((?:${tag})+\\) Tj`, 'g')) || [];
+    assert.ok(runs.length >= 9, `Se esperaba salto en >=9 líneas para ${ch}, recibido ${runs.length}`);
+    for (const run of runs) {
+      const count = (run.match(new RegExp(tag, 'g')) || []).length;
+      assert.ok(count <= 12, `Línea con ${count} ${ch} ([U+XXXX]) rebasa el ancho A4`);
+    }
+  }
+
   const origGetComputedStyle = global.getComputedStyle;
   try {
     global.getComputedStyle = () => ({
