@@ -374,19 +374,43 @@
           const cloned = svg.cloneNode(true);
           const origNodes = [svg, ...Array.from(svg.querySelectorAll('*'))];
           const cloneNodes = [cloned, ...Array.from(cloned.querySelectorAll('*'))];
-          const styleProps = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'opacity', 'fill-opacity', 'stroke-opacity', 'font-family', 'font-size'];
+          const styleProps = [
+            'color', 'fill', 'stroke', 'stroke-width', 'stroke-dasharray',
+            'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity',
+            'stroke-opacity', 'stop-color', 'stop-opacity', 'font-family',
+            'font-size', 'font-weight', 'text-anchor', 'visibility', 'display'
+          ];
+          const stylePropSet = new Set(styleProps);
           for (let k = 0; k < origNodes.length && k < cloneNodes.length; k++) {
             try {
               const cs = getComputedStyle(origNodes[k]);
               if (!cs) continue;
-              const parts = [];
-              for (const prop of styleProps) {
-                const val = cs.getPropertyValue ? cs.getPropertyValue(prop) : cs[prop];
-                if (val) parts.push(`${prop}:${val}`);
-              }
-              if (parts.length && cloneNodes[k].setAttribute) {
-                const prevStyle = cloneNodes[k].getAttribute('style') || '';
-                cloneNodes[k].setAttribute('style', `${parts.join(';')};${prevStyle}`);
+              const targetNode = cloneNodes[k];
+              if (targetNode.style && typeof targetNode.style.setProperty === 'function') {
+                for (const prop of styleProps) {
+                  const val = cs.getPropertyValue ? cs.getPropertyValue(prop) : cs[prop];
+                  if (val) targetNode.style.setProperty(prop, val, 'important');
+                }
+              } else if (targetNode.setAttribute) {
+                const parts = [];
+                for (const prop of styleProps) {
+                  const val = cs.getPropertyValue ? cs.getPropertyValue(prop) : cs[prop];
+                  if (val) parts.push(`${prop}:${val} !important`);
+                }
+                if (parts.length) {
+                  const prevStyle = targetNode.getAttribute('style') || '';
+                  const keptPrev = prevStyle
+                    .split(';')
+                    .map(s => s.trim())
+                    .filter(Boolean)
+                    .filter(decl => {
+                      const colonIdx = decl.indexOf(':');
+                      if (colonIdx <= 0) return false;
+                      const propName = decl.slice(0, colonIdx).trim().toLowerCase();
+                      return !stylePropSet.has(propName);
+                    });
+                  targetNode.setAttribute('style', [...keptPrev, ...parts].join(';'));
+                }
               }
             } catch (_) {}
           }

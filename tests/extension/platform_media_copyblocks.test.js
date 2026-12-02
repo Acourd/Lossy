@@ -199,3 +199,69 @@ test('P2 fixes: PDF preserva indentación y espacios en TEXTO COPIABLE; SVGs dis
   const c2 = MultiPlatform.extractGeminiDom(mkSvgDoc('M0 0 L99 99'), 'https://gemini.google.com/app/c2');
   assert.notEqual(c1.messages[0].attachments[0].id, c2.messages[0].attachments[0].id);
 });
+
+test('P2 ronda 2: PDF envuelve 100 W en TEXTO COPIABLE sin rebasar ancho A4; SVG reemplaza var()/currentColor con !important', () => {
+  const wideConv = {
+    canonicalId: 'conv_wide_w',
+    title: 'Ancho Helvetica',
+    source: { platform: 'chatgpt', conversationId: 'wide_w' },
+    messages: [{
+      id: 'm1',
+      role: 'assistant',
+      content: { text: `\`\`\`text\n${'W'.repeat(100)}\n\`\`\`` }
+    }]
+  };
+  const pdfStr = Buffer.from(PdfBuilder.buildPdf(wideConv)).toString('latin1');
+  const wRuns = pdfStr.match(/\(W+\) Tj/g) || [];
+  assert.ok(wRuns.length >= 2, `Se esperaba salto en múltiples líneas, recibido: ${wRuns.length}`);
+  for (const run of wRuns) {
+    const count = run.replace(/[^W]/g, '').length;
+    assert.ok(count <= 55, `Línea con ${count} W rebasa el ancho A4 de Helvetica 9.5pt`);
+  }
+
+  const origGetComputedStyle = global.getComputedStyle;
+  try {
+    global.getComputedStyle = () => ({
+      getPropertyValue: (p) => (p === 'stroke' ? 'rgb(255, 0, 0)' : p === 'fill' ? 'none' : '')
+    });
+    let appliedStyle = 'stroke: var(--chart-red); fill: currentColor; transform: translate(1px)';
+    const mkNode = () => ({
+      nodeType: 1,
+      tagName: 'SVG',
+      getAttribute: (k) => (k === 'width' ? '200' : k === 'height' ? '120' : k === 'style' ? appliedStyle : null),
+      setAttribute: (k, v) => { if (k === 'style') appliedStyle = v; },
+      querySelectorAll: () => [],
+      cloneNode: () => ({
+        nodeType: 1,
+        tagName: 'SVG',
+        getAttribute: (k) => (k === 'style' ? appliedStyle : null),
+        setAttribute: (k, v) => { if (k === 'style') appliedStyle = v; },
+        querySelectorAll: () => [],
+        get outerHTML() { return `<svg width="200" height="120" style="${appliedStyle}"></svg>`; }
+      }),
+      closest: () => null
+    });
+    const svgDoc = {
+      title: 'SVG CSS - Gemini',
+      querySelectorAll: () => [{
+        nodeType: 1,
+        tagName: 'MODEL-RESPONSE',
+        className: '',
+        textContent: '',
+        children: [],
+        childNodes: [],
+        querySelector: () => null,
+        querySelectorAll: (sel) => (sel.includes('svg') || sel === '*' ? [mkNode()] : [])
+      }]
+    };
+    const res = MultiPlatform.extractGeminiDom(svgDoc, 'https://gemini.google.com/app/svgcss');
+    const rawSvg = res.messages[0].attachments[0].rawSvg;
+    assert.match(rawSvg, /stroke:\s*rgb\(255,\s*0,\s*0\)\s*!important/);
+    assert.match(rawSvg, /fill:\s*none\s*!important/);
+    assert.match(rawSvg, /transform:\s*translate\(1px\)/);
+    assert.doesNotMatch(rawSvg, /var\(--chart-red\)/);
+    assert.doesNotMatch(rawSvg, /currentColor/);
+  } finally {
+    global.getComputedStyle = origGetComputedStyle;
+  }
+});

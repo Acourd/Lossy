@@ -130,10 +130,47 @@
   }
 
   // Estimador de ancho de caracteres para fuentes Helvetica (proporcional) y Courier (monoespacio)
+  function estimateHelveticaCharWidth(ch) {
+    if (ch === '\t') return 0.28 * 4;
+    if (WIN_ANSI_MAP[ch]) {
+      const mapped = WIN_ANSI_MAP[ch];
+      if (mapped.startsWith('\\')) return 0.67;
+      let sum = 0;
+      for (const m of mapped) sum += estimateHelveticaCharWidth(m);
+      return sum;
+    }
+    const cp = ch.codePointAt(0);
+    if (cp > 255) {
+      const tag = `[U+${cp.toString(16).toUpperCase().padStart(4, '0')}]`;
+      let sum = 0;
+      for (const t of tag) sum += estimateHelveticaCharWidth(t);
+      return sum;
+    }
+    if (ch === '@') return 1.02;
+    if (ch === 'W') return 0.95;
+    if (ch === '%') return 0.89;
+    if (ch === 'M' || ch === 'm') return 0.84;
+    if (ch === 'O' || ch === 'Q' || ch === 'G') return 0.78;
+    if ('CDHNRUw'.includes(ch)) return 0.73;
+    if ('ABEKPSVXY'.includes(ch)) return 0.67;
+    if ('FLTZ&#'.includes(ch)) return 0.62;
+    if (ch === ' ' || '!.,:;ijlI|\''.includes(ch)) return 0.28;
+    if ('frt()[]/\\-'.includes(ch)) return 0.34;
+    return 0.56;
+  }
+
+  function estimateRenderedWidth(str, fontSize, isMonospace = false) {
+    if (!str) return 0;
+    if (isMonospace) return renderedVisualLength(str) * fontSize * 0.6;
+    let emSum = 0;
+    for (const ch of String(str)) {
+      emSum += estimateHelveticaCharWidth(ch);
+    }
+    return emSum * fontSize;
+  }
+
   function estimateTextWidth(text, fontSize, isMonospace = false) {
-    if (!text) return 0;
-    const visLen = renderedVisualLength(text);
-    return visLen * fontSize * (isMonospace ? 0.6 : 0.54);
+    return estimateRenderedWidth(text, fontSize, isMonospace);
   }
 
   function isCopyableTextBlock(lang, codeText) {
@@ -146,27 +183,39 @@
     return !looksLikeCode;
   }
 
-  function wrapText(text, maxPts, fontSize, isMonospace = false) {
+  function wrapText(text, maxPts, fontSize, isMonospace = false, preserveSpaces = isMonospace) {
     if (!text) return [''];
-    if (isMonospace) {
-      const columns = Math.max(1, Math.floor(maxPts / (fontSize * 0.6)));
+    if (preserveSpaces) {
       return text.replace(/\t/g, '    ').split('\n').flatMap(line => {
         if (!line.length) return [''];
         const out = [];
         let rem = line;
-        while (renderedVisualLength(rem) > columns) {
+        while (estimateRenderedWidth(rem, fontSize, isMonospace) > maxPts) {
+          const chars = Array.from(rem);
+          let fitCount = 1;
+          let accPts = 0;
+          for (let i = 0; i < chars.length; i++) {
+            const chPts = isMonospace
+              ? renderedVisualLength(chars[i]) * fontSize * 0.6
+              : estimateHelveticaCharWidth(chars[i]) * fontSize;
+            if (i > 0 && accPts + chPts > maxPts) break;
+            accPts += chPts;
+            fitCount = i + 1;
+          }
           let cut = -1;
-          for (let i = Math.min(rem.length - 1, columns); i >= Math.floor(columns * 0.5); i--) {
-            if (rem[i] === ' ') { cut = i; break; }
+          const minCut = Math.floor(fitCount * 0.5);
+          for (let i = Math.min(chars.length - 1, fitCount); i >= minCut; i--) {
+            if (chars[i] === ' ' && chars.slice(0, i).join('').trim().length > 0) {
+              cut = i;
+              break;
+            }
           }
           if (cut > 0) {
-            out.push(rem.slice(0, cut));
-            rem = rem.slice(cut + 1);
+            out.push(chars.slice(0, cut).join(''));
+            rem = chars.slice(cut + 1).join('');
           } else {
-            const parts = splitByVisualWidth(rem, columns);
-            out.push(...parts.slice(0, -1));
-            rem = parts[parts.length - 1];
-            break;
+            out.push(chars.slice(0, fitCount).join(''));
+            rem = chars.slice(fitCount).join('');
           }
         }
         if (rem || out.length === 0) out.push(rem);
@@ -499,7 +548,7 @@
         const isTextCard = isCopyableTextBlock(safeLang, codeText);
         const lang = safeLang && !isTextCard ? ` [${safeLang.toUpperCase()}]` : '';
         const lineHeight = isTextCard ? 12.5 : 11;
-        const codeLines = wrapText(codeText, CONTENT_WIDTH - 28, isTextCard ? 9.5 : 8.5, true);
+        const codeLines = wrapText(codeText, CONTENT_WIDTH - 28, isTextCard ? 9.5 : 8.5, !isTextCard, true);
         if (codeLines.length === 0) return;
 
         let lineIdx = 0;
