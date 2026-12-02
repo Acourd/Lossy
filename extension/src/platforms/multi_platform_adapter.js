@@ -364,25 +364,49 @@
     });
 
     const svgs = querySelectorAllDeep(node, 'svg').filter(isContentGraphicNode);
-    svgs.forEach((svg, sIdx) => {
+    svgs.forEach((svg) => {
       try {
         const rect = typeof svg.getBoundingClientRect === 'function' ? svg.getBoundingClientRect() : null;
         const svgWidth = Math.max(80, Math.round(Number(svg.getAttribute?.('width')) || (rect ? rect.width : 0) || 480));
         const svgHeight = Math.max(60, Math.round(Number(svg.getAttribute?.('height')) || (rect ? rect.height : 0) || 320));
+        let targetSvg = svg;
+        if (typeof svg.cloneNode === 'function' && typeof getComputedStyle === 'function' && svg.querySelectorAll) {
+          const cloned = svg.cloneNode(true);
+          const origNodes = [svg, ...Array.from(svg.querySelectorAll('*'))];
+          const cloneNodes = [cloned, ...Array.from(cloned.querySelectorAll('*'))];
+          const styleProps = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'opacity', 'fill-opacity', 'stroke-opacity', 'font-family', 'font-size'];
+          for (let k = 0; k < origNodes.length && k < cloneNodes.length; k++) {
+            try {
+              const cs = getComputedStyle(origNodes[k]);
+              if (!cs) continue;
+              const parts = [];
+              for (const prop of styleProps) {
+                const val = cs.getPropertyValue ? cs.getPropertyValue(prop) : cs[prop];
+                if (val) parts.push(`${prop}:${val}`);
+              }
+              if (parts.length && cloneNodes[k].setAttribute) {
+                const prevStyle = cloneNodes[k].getAttribute('style') || '';
+                cloneNodes[k].setAttribute('style', `${parts.join(';')};${prevStyle}`);
+              }
+            } catch (_) {}
+          }
+          targetSvg = cloned;
+        }
         let rawSvg = '';
         if (typeof XMLSerializer !== 'undefined') {
-          rawSvg = new XMLSerializer().serializeToString(svg);
-        } else if (svg.outerHTML) {
-          rawSvg = svg.outerHTML;
+          rawSvg = new XMLSerializer().serializeToString(targetSvg);
+        } else if (targetSvg.outerHTML) {
+          rawSvg = targetSvg.outerHTML;
         }
         if (!rawSvg) return;
         if (!/xmlns\s*=/.test(rawSvg)) {
           rawSvg = rawSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
         }
-        const filename = `${platform}_graphic_${turnIdx + 1}_${sIdx + 1}.png`;
+        const svgHash = stableTurnHash(rawSvg);
+        const filename = `${platform}_graphic_${svgHash}.png`;
         out.push({
-          id: `att_${platform}_svg_${turnIdx + 1}_${sIdx + 1}`,
-          assetId: `att_${platform}_svg_${turnIdx + 1}_${sIdx + 1}`,
+          id: `att_${platform}_svg_${svgHash}`,
+          assetId: `att_${platform}_svg_${svgHash}`,
           sourceMessageId: `msg_${platform}_${turnIdx + 1}`,
           name: svg.getAttribute?.('aria-label') || filename,
           filename,

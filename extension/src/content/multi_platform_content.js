@@ -61,7 +61,9 @@
     const rawUrl = String(att.sourceURL || att.url || '').trim();
     const rawData = typeof att.dataURI === 'string' && att.dataURI.trim()
       ? att.dataURI.trim()
-      : (/^data:/i.test(rawUrl) ? rawUrl : '');
+      : (typeof att.rawSvg === 'string' && att.rawSvg.trim()
+        ? att.rawSvg.trim()
+        : (/^data:/i.test(rawUrl) ? rawUrl : ''));
     const d = rawData ? `d:${hashFullString64(rawData)}` : '';
     const u = (!/^data:/i.test(rawUrl) && rawUrl) ? `u:${rawUrl}` : '';
     const uc = (!/^data:/i.test(rawUrl) && rawUrl) ? `uc:${canonicalizeImageUrl(rawUrl)}` : '';

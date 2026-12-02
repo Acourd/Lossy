@@ -161,3 +161,41 @@ test('ChatGPT bloques de texto copiable: extrae líneas limpias sin "Copiar cód
   assert.match(prepared.html, /word-break:normal/);
   assert.match(prepared.html, /language-text/);
 });
+
+test('P2 fixes: PDF preserva indentación y espacios en TEXTO COPIABLE; SVGs distintos generan IDs únicos por contenido', () => {
+  const indented = {
+    canonicalId: 'conv_indent',
+    title: 'Indentación',
+    source: { platform: 'chatgpt', conversationId: 'indent' },
+    messages: [{
+      id: 'm1',
+      role: 'assistant',
+      content: { text: '```text\n    linea   con   espacios\n```' }
+    }]
+  };
+  const pdfStr = Buffer.from(PdfBuilder.buildPdf(indented)).toString('latin1');
+  assert.match(pdfStr, /    linea   con   espacios/);
+
+  const mkSvgDoc = (pathD) => ({
+    title: 'SVG - Gemini',
+    querySelectorAll: () => [{
+      nodeType: 1,
+      tagName: 'MODEL-RESPONSE',
+      className: '',
+      textContent: '',
+      children: [],
+      childNodes: [],
+      querySelector: () => null,
+      querySelectorAll: (sel) => sel.includes('svg') || sel === '*' ? [{
+        nodeType: 1,
+        tagName: 'SVG',
+        outerHTML: `<svg width="200" height="120"><path d="${pathD}"/></svg>`,
+        getAttribute: (k) => (k === 'width' ? '200' : k === 'height' ? '120' : null),
+        closest: () => null
+      }] : []
+    }]
+  });
+  const c1 = MultiPlatform.extractGeminiDom(mkSvgDoc('M0 0 L10 10'), 'https://gemini.google.com/app/c1');
+  const c2 = MultiPlatform.extractGeminiDom(mkSvgDoc('M0 0 L99 99'), 'https://gemini.google.com/app/c2');
+  assert.notEqual(c1.messages[0].attachments[0].id, c2.messages[0].attachments[0].id);
+});

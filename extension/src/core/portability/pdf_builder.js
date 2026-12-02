@@ -499,7 +499,7 @@
         const isTextCard = isCopyableTextBlock(safeLang, codeText);
         const lang = safeLang && !isTextCard ? ` [${safeLang.toUpperCase()}]` : '';
         const lineHeight = isTextCard ? 12.5 : 11;
-        const codeLines = wrapText(codeText, CONTENT_WIDTH - 28, isTextCard ? 9.5 : 8.5, !isTextCard);
+        const codeLines = wrapText(codeText, CONTENT_WIDTH - 28, isTextCard ? 9.5 : 8.5, true);
         if (codeLines.length === 0) return;
 
         let lineIdx = 0;
