@@ -1,0 +1,163 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const MultiPlatform = require('../../extension/src/platforms/multi_platform_adapter.js');
+const PdfBuilder = require('../../extension/src/core/portability/pdf_builder.js');
+const DocxBuilder = require('../../extension/src/core/portability/docx_builder.js');
+const HtmlBuilder = require('../../extension/src/core/portability/html_builder.js');
+const DocumentModel = require('../../extension/src/core/portability/document_model.js');
+const { parseZip } = require('../../extension/src/core/portability/zip_builder.js');
+
+test('Gemini/Claude: captura imágenes dentro de <button>, Shadow DOM, <canvas> y <svg> de gráficas excluyendo avatares e iconos UI', () => {
+  const mkEl = (tag, attrs = {}, children = [], extra = {}) => {
+    const el = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      className: attrs.class || '',
+      children,
+      childNodes: children,
+      textContent: extra.textContent || '',
+      outerHTML: extra.outerHTML || `<${tag}></${tag}>`,
+      shadowRoot: extra.shadowRoot || null,
+      naturalWidth: extra.naturalWidth || 0,
+      naturalHeight: extra.naturalHeight || 0,
+      width: extra.width || 0,
+      height: extra.height || 0,
+      complete: true,
+      toDataURL: extra.toDataURL,
+      getAttribute: (k) => (Object.hasOwn(attrs, k) ? attrs[k] : null),
+      closest: (sel) => {
+        if (extra.insideAvatar && sel.includes('bard-avatar')) return {};
+        if (extra.insideButton && sel.split(',').some(s => s.trim() === 'button')) return {};
+        return null;
+      },
+      querySelector: () => null,
+      querySelectorAll: (sel) => {
+        const wanted = sel.split(',').map(s => s.trim().toLowerCase());
+        const out = [];
+        const walk = (n) => {
+          if (!n) return;
+          for (const c of (n.children || [])) {
+            if (wanted.includes('*') || wanted.includes((c.tagName || '').toLowerCase()) ||
+                (c.getAttribute && wanted.some(w => w.startsWith('[') && c.getAttribute('data-testid') === 'chat-message-content'))) {
+              out.push(c);
+            }
+            if (c.shadowRoot) out.push(...c.shadowRoot.querySelectorAll(sel));
+            walk(c);
+          }
+        };
+        walk(el);
+        return out;
+      }
+    };
+    return el;
+  };
+
+  const clickableImg = mkEl('img', { src: 'https://lh3.googleusercontent.com/gg/chart1.png', width: '512', height: '384', alt: 'Gráfica ventas' }, [], { insideButton: true });
+  const avatarImg = mkEl('img', { src: 'https://lh3.googleusercontent.com/a/avatar.png', width: '32', height: '32' }, [], { insideAvatar: true });
+  const shadowImg = mkEl('img', { src: 'blob:https://gemini.google.com/1234-5678', width: '400', height: '300', alt: 'Shadow img' });
+  const shadowHost = mkEl('generated-image', {}, [], { shadowRoot: mkEl('div', {}, [shadowImg]) });
+  const chartCanvas = mkEl('canvas', { width: '420', height: '260', 'aria-label': 'Gráfica Canvas' }, [], {
+    width: 420,
+    height: 260,
+    toDataURL: () => 'data:image/png;base64,iVBORw0KGgo='
+  });
+  const chartSvg = mkEl('svg', { width: '360', height: '220', 'aria-label': 'Gráfica SVG' }, [], {
+    outerHTML: '<svg width="360" height="220"><rect width="100" height="100"/></svg>'
+  });
+  const smallUiSvg = mkEl('svg', { width: '16', height: '16' }, [], { outerHTML: '<svg width="16" height="16"></svg>' });
+
+  const msgNode = mkEl('model-response', {}, [clickableImg, avatarImg, shadowHost, chartCanvas, chartSvg, smallUiSvg], {
+    textContent: 'Aquí tienes la gráfica solicitada.'
+  });
+  const doc = {
+    title: 'Gráficas - Gemini',
+    querySelectorAll: () => [msgNode]
+  };
+
+  const conv = MultiPlatform.extractGeminiDom(doc, 'https://gemini.google.com/app/abc123');
+  assert.equal(conv.messages.length, 1);
+  const atts = conv.messages[0].attachments;
+  assert.equal(atts.length, 4, 'Debe capturar img en button, img en shadowRoot, canvas y svg grande, excluyendo avatar e icono: ' + JSON.stringify(atts.map(a => ({ t: a.sourceType, u: a.sourceURL }))));
+  assert.equal(atts[0].sourceURL, 'https://lh3.googleusercontent.com/gg/chart1.png');
+  assert.equal(atts[1].sourceURL, 'blob:https://gemini.google.com/1234-5678');
+  assert.equal(atts[2].sourceType, 'gemini-dom-canvas');
+  assert.equal(atts[2].dataURI, 'data:image/png;base64,iVBORw0KGgo=');
+  assert.equal(atts[3].sourceType, 'gemini-dom-svg');
+  assert.ok(atts[3].rawSvg && atts[3].rawSvg.includes('xmlns="http://www.w3.org/2000/svg"'));
+});
+
+test('Service Worker FETCH_IMAGE_DATA_URI valida remitente, HTTPS, host permitido y rechaza dominios externos', async () => {
+  const swCode = fs.readFileSync(path.resolve(__dirname, '../../extension/src/background/service_worker.js'), 'utf8');
+  let onMsg = null;
+  const sandbox = {
+    console,
+    Promise,
+    URL,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    btoa: (str) => Buffer.from(str, 'binary').toString('base64'),
+    importScripts: () => {},
+    LinerDB: class { async open() { return this; } },
+    fetch: async () => ({
+      ok: true,
+      headers: { get: (h) => h.toLowerCase() === 'content-type' ? 'image/png' : '4' },
+      arrayBuffer: async () => Uint8Array.from([137, 80, 78, 71]).buffer
+    }),
+    chrome: {
+      runtime: {
+        id: 'ext-1',
+        onInstalled: { addListener: () => {} },
+        onMessage: { addListener: (fn) => { onMsg = fn; } },
+        getURL: p => p
+      },
+      tabs: { create: () => {} }
+    }
+  };
+  vm.runInNewContext(swCode, sandbox);
+
+  const denied = await new Promise(resolve => onMsg({ action: 'FETCH_IMAGE_DATA_URI', url: 'https://evil.example/x.png' }, { id: 'ext-1' }, resolve));
+  assert.equal(denied.success, false);
+
+  const ok = await new Promise(resolve => onMsg({ action: 'FETCH_IMAGE_DATA_URI', url: 'https://lh3.googleusercontent.com/gg/img.png' }, { id: 'ext-1' }, resolve));
+  assert.equal(ok.success, true);
+  assert.match(ok.dataURI, /^data:image\/png;base64,/);
+});
+
+test('ChatGPT bloques de texto copiable: extrae líneas limpias sin "Copiar código" y exporta como TEXTO COPIABLE en PDF/DOCX/HTML/DocumentModel', async () => {
+  const conv = {
+    canonicalId: 'conv_copy_1',
+    title: 'Texto para copiar',
+    source: { platform: 'chatgpt', conversationId: 'copy_1' },
+    messages: [{
+      id: 'm1',
+      role: 'assistant',
+      content: {
+        text: 'Aquí tienes el texto listo:\n\n```text\nHola equipo, les comparto la propuesta final para revisar esta semana.\n```'
+      }
+    }]
+  };
+
+  const pdfBytes = PdfBuilder.buildPdf(conv);
+  const pdfStr = Buffer.from(pdfBytes).toString('latin1');
+  assert.match(pdfStr, /TEXTO COPIABLE/);
+  assert.doesNotMatch(pdfStr, /CODIGO \[TEXT\]/);
+
+  const docxFiles = parseZip(DocxBuilder.buildDocx(conv));
+  const docXml = Buffer.from(docxFiles['word/document.xml']).toString('utf8');
+  assert.match(docXml, /TEXTO COPIABLE/);
+
+  const html = HtmlBuilder.buildStandaloneHtml(conv);
+  assert.match(html, /Texto copiable/);
+  assert.match(html, /class="l-copy-btn"/);
+  assert.doesNotMatch(html.replace(/<script>[\s\S]*?<\/script>/gi, ''), /\bonclick=/i);
+
+  const prepared = await DocumentModel.prepare([conv], { title: 'Doc' });
+  assert.match(prepared.html, /word-break:normal/);
+  assert.match(prepared.html, /language-text/);
+});

@@ -180,8 +180,10 @@
             const closeM = lastLine.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
             const hasClose = Boolean(closeM && closeM[1][0] === fChar && closeM[1].length >= fLen);
             const body = cLines.slice(1, hasClose ? -1 : undefined).join('\n');
+            const isTextCard = ['text', 'txt', 'plaintext', 'plain', 'markdown', 'md', 'prompt', 'copy'].includes(fenceLang.toLowerCase());
+            const headLabel = isTextCard ? 'Texto copiable' : (fenceLang || 'código');
             codeSlots.push(
-              `<div class="l-code-wrap"><div class="l-code-head"><span>${escapeHtml(fenceLang)}</span></div>` +
+              `<div class="l-code-wrap${isTextCard ? ' is-text-card' : ''}"><div class="l-code-head"><span>${escapeHtml(headLabel)}</span><button type="button" class="l-copy-btn">Copiar</button></div>` +
               `<pre><code>${escapeHtml(body)}</code></pre></div>`
             );
           } else {
@@ -472,7 +474,9 @@
           bodyHtml += extraBlocks.map(cb => {
             const lang = String(cb?.language || '').trim() || 'text';
             const codeStr = typeof cb?.code === 'string' ? cb.code : '';
-            return `<div class="l-code-wrap"><div class="l-code-head"><span>${escapeHtml(lang)}</span></div><pre><code>${escapeHtml(codeStr)}</code></pre></div>`;
+            const isTextCard = ['text', 'txt', 'plaintext', 'plain', 'markdown', 'md', 'prompt', 'copy'].includes(lang.toLowerCase());
+            const headLabel = isTextCard ? 'Texto copiable' : (lang || 'código');
+            return `<div class="l-code-wrap${isTextCard ? ' is-text-card' : ''}"><div class="l-code-head"><span>${escapeHtml(headLabel)}</span><button type="button" class="l-copy-btn">Copiar</button></div><pre><code>${escapeHtml(codeStr)}</code></pre></div>`;
           }).join('');
         }
       }
@@ -552,7 +556,7 @@
       'body:not(.light) .lossy-widget-pct{color:var(--accent)}'
     ].join('\n');
 
-    const script = `(function(){const s=document.getElementById('l-search'),b=document.getElementById('l-theme'),turns=[...document.querySelectorAll('.l-turn')];b.onclick=()=>{document.body.classList.toggle('light');};s.oninput=()=>{const q=s.value.trim().toLowerCase();turns.forEach(t=>{t.classList.toggle('is-hidden',Boolean(q)&&!t.textContent.toLowerCase().includes(q));});};})();`;
+    const script = `(function(){const s=document.getElementById('l-search'),b=document.getElementById('l-theme'),turns=[...document.querySelectorAll('.l-turn')];b.onclick=()=>{document.body.classList.toggle('light');};s.oninput=()=>{const q=s.value.trim().toLowerCase();turns.forEach(t=>{t.classList.toggle('is-hidden',Boolean(q)&&!t.textContent.toLowerCase().includes(q));});};document.addEventListener('click',e=>{const btn=e.target&&e.target.closest?e.target.closest('.l-copy-btn'):null;if(!btn)return;const code=btn.closest('.l-code-wrap')?.querySelector('pre code, pre');if(!code||!navigator.clipboard)return;navigator.clipboard.writeText(code.textContent||'').then(()=>{btn.textContent='Copiado';setTimeout(()=>{btn.textContent='Copiar';},1500);}).catch(()=>{});});})();`;
 
     return `<!doctype html>
 <html lang="es">

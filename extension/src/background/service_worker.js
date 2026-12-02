@@ -28,5 +28,39 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     sendResponse({ success: true });
     return false;
   }
+  if (request.action === 'FETCH_IMAGE_DATA_URI') {
+    const rawUrl = typeof request.url === 'string' ? request.url.trim() : '';
+    let parsed;
+    try { parsed = new URL(rawUrl); } catch (_) { sendResponse({ success: false, error: 'URL inválida' }); return false; }
+    if (parsed.protocol !== 'https:') { sendResponse({ success: false, error: 'Solo se permiten URLs HTTPS' }); return false; }
+    const host = parsed.hostname.toLowerCase();
+    const allowedHost = /(?:^|\.)(?:googleusercontent\.com|gstatic\.com|google\.com|claude\.ai|anthropic\.com|oaiusercontent\.com|chatgpt\.com|openai\.com)$/.test(host);
+    if (!allowedHost) { sendResponse({ success: false, error: 'Dominio de imagen no permitido' }); return false; }
+    (async () => {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+      try {
+        const res = await fetch(rawUrl, { credentials: 'include', signal: controller?.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const contentLen = Number(res.headers?.get('content-length') || 0);
+        if (contentLen > 15 * 1024 * 1024) throw new Error('Imagen demasiado grande');
+        const buf = await res.arrayBuffer();
+        if (!buf || !buf.byteLength || buf.byteLength > 15 * 1024 * 1024) throw new Error('Tamaño de imagen inválido');
+        const mimeType = String(res.headers?.get('content-type') || 'image/png').split(';')[0].trim().toLowerCase();
+        if (!/^image\/(?:png|jpe?g|gif|webp|avif)$/i.test(mimeType)) throw new Error('Tipo de imagen no permitido');
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        sendResponse({ success: true, dataURI: `data:${mimeType};base64,${btoa(bin)}`, mimeType });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message || 'Error al descargar imagen' });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    })();
+    return true;
+  }
   return false;
 });

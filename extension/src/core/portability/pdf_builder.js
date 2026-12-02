@@ -136,11 +136,42 @@
     return visLen * fontSize * (isMonospace ? 0.6 : 0.54);
   }
 
+  function isCopyableTextBlock(lang, codeText) {
+    const l = String(lang || '').trim().toLowerCase();
+    if (['text', 'txt', 'plaintext', 'plain', 'markdown', 'md', 'prompt', 'copy'].includes(l)) return true;
+    if (l) return false;
+    const s = String(codeText || '').trim();
+    if (!s || !/\s/.test(s)) return false;
+    const looksLikeCode = /(?:^\s*(?:import|export|const|let|var|function|class|def|return|if|for|while|SELECT|FROM)\b|[{};]|=>)/m.test(s);
+    return !looksLikeCode;
+  }
+
   function wrapText(text, maxPts, fontSize, isMonospace = false) {
     if (!text) return [''];
     if (isMonospace) {
       const columns = Math.max(1, Math.floor(maxPts / (fontSize * 0.6)));
-      return text.replace(/\t/g, '    ').split('\n').flatMap(line => line.length ? splitByVisualWidth(line, columns) : ['']);
+      return text.replace(/\t/g, '    ').split('\n').flatMap(line => {
+        if (!line.length) return [''];
+        const out = [];
+        let rem = line;
+        while (renderedVisualLength(rem) > columns) {
+          let cut = -1;
+          for (let i = Math.min(rem.length - 1, columns); i >= Math.floor(columns * 0.5); i--) {
+            if (rem[i] === ' ') { cut = i; break; }
+          }
+          if (cut > 0) {
+            out.push(rem.slice(0, cut));
+            rem = rem.slice(cut + 1);
+          } else {
+            const parts = splitByVisualWidth(rem, columns);
+            out.push(...parts.slice(0, -1));
+            rem = parts[parts.length - 1];
+            break;
+          }
+        }
+        if (rem || out.length === 0) out.push(rem);
+        return out;
+      });
     }
     const paragraphs = text.split('\n');
     const lines = [];
@@ -464,9 +495,11 @@
 
       const renderCodeChunk = (cb) => {
         const safeLang = typeof cb?.language === 'string' ? cb.language.trim() : '';
-        const lang = safeLang ? ` [${safeLang.toUpperCase()}]` : '';
         const codeText = typeof cb?.code === 'string' ? cb.code : '';
-        const codeLines = wrapText(codeText, CONTENT_WIDTH - 24, 8.5, true);
+        const isTextCard = isCopyableTextBlock(safeLang, codeText);
+        const lang = safeLang && !isTextCard ? ` [${safeLang.toUpperCase()}]` : '';
+        const lineHeight = isTextCard ? 12.5 : 11;
+        const codeLines = wrapText(codeText, CONTENT_WIDTH - 28, isTextCard ? 9.5 : 8.5, !isTextCard);
         if (codeLines.length === 0) return;
 
         let lineIdx = 0;
@@ -475,32 +508,37 @@
           const isFirstChunk = (lineIdx === 0);
           const headerSpace = isFirstChunk ? 16 : 12;
           const availablePts = currentY - MARGIN_BOTTOM - headerSpace - 10;
-          const maxLinesThisPage = Math.max(1, Math.floor(availablePts / 11));
+          const maxLinesThisPage = Math.max(1, Math.floor(availablePts / lineHeight));
           const linesThisChunk = codeLines.slice(lineIdx, lineIdx + maxLinesThisPage);
           const isLastChunk = (lineIdx + linesThisChunk.length >= codeLines.length);
-          const chunkHeight = (linesThisChunk.length * 11) + headerSpace + (isLastChunk ? 8 : 4);
+          const chunkHeight = (linesThisChunk.length * lineHeight) + headerSpace + (isLastChunk ? 8 : 4);
 
           currentStreams.push('q');
-          currentStreams.push('0.12 0.13 0.15 rg');
+          currentStreams.push(isTextCard ? '0.95 0.96 0.98 rg' : '0.93 0.95 0.97 rg');
           currentStreams.push(`${MARGIN_LEFT + 6} ${(currentY - chunkHeight).toFixed(2)} ${CONTENT_WIDTH - 12} ${chunkHeight.toFixed(2)} re f`);
-          currentStreams.push('0.25 0.26 0.3 RG 0.5 w');
+          currentStreams.push(isTextCard ? '0.78 0.82 0.88 RG 0.5 w' : '0.75 0.79 0.85 RG 0.5 w');
           currentStreams.push(`${MARGIN_LEFT + 6} ${(currentY - chunkHeight).toFixed(2)} ${CONTENT_WIDTH - 12} ${chunkHeight.toFixed(2)} re S`);
-          currentStreams.push(isFirstChunk ? '0.6 0.65 0.7 rg' : '0.45 0.5 0.55 rg');
-          currentStreams.push('BT /F3 7.5 Tf');
-          const headerLabel = isFirstChunk ? ('CODIGO' + lang) : ('CODIGO' + lang + ' (cont.)');
-          currentStreams.push(`${MARGIN_LEFT + 12} ${(currentY - (isFirstChunk ? 9 : 8)).toFixed(2)} Td (${sanitizePdfText(headerLabel)}) Tj ET`);
+          if (isTextCard) {
+            currentStreams.push('0.20 0.45 0.40 rg');
+            currentStreams.push(`${MARGIN_LEFT + 6} ${(currentY - chunkHeight).toFixed(2)} 2.5 ${chunkHeight.toFixed(2)} re f`);
+          }
+          currentStreams.push(isFirstChunk ? '0.28 0.34 0.42 rg' : '0.45 0.50 0.56 rg');
+          currentStreams.push('BT /F2 7.5 Tf');
+          const baseTitle = isTextCard ? 'TEXTO COPIABLE' : ('CODIGO' + lang);
+          const headerLabel = isFirstChunk ? baseTitle : (baseTitle + ' (cont.)');
+          currentStreams.push(`${MARGIN_LEFT + 14} ${(currentY - (isFirstChunk ? 10 : 9)).toFixed(2)} Td (${sanitizePdfText(headerLabel)}) Tj ET`);
           currentStreams.push('Q');
 
-          let codeY = currentY - (isFirstChunk ? 18 : 14);
+          let codeY = currentY - (isFirstChunk ? 19 : 15);
           for (const cLine of linesThisChunk) {
             if (cLine) {
               currentStreams.push('q');
-              currentStreams.push('0.85 0.9 0.95 rg');
-              currentStreams.push('BT /F3 8.5 Tf');
-              currentStreams.push(`${MARGIN_LEFT + 12} ${(codeY - 8).toFixed(2)} Td (${sanitizePdfText(cLine)}) Tj ET`);
+              currentStreams.push(isTextCard ? '0.12 0.14 0.18 rg' : '0.10 0.14 0.20 rg');
+              currentStreams.push(isTextCard ? 'BT /F1 9.5 Tf' : 'BT /F3 8.5 Tf');
+              currentStreams.push(`${MARGIN_LEFT + 14} ${(codeY - 8).toFixed(2)} Td (${sanitizePdfText(cLine)}) Tj ET`);
               currentStreams.push('Q');
             }
-            codeY -= 11;
+            codeY -= lineHeight;
           }
 
           currentY -= (chunkHeight + (isLastChunk ? 8 : 0));

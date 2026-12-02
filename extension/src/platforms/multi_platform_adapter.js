@@ -135,10 +135,29 @@
     if (tag === 'table') return serializeTableToMarkdown(node);
 
     if (tag === 'pre') {
+      const cm = node.querySelector ? node.querySelector('.cm-content') : null;
+      let rawCode = '';
+      if (cm && cm.querySelectorAll) {
+        const lines = Array.from(cm.querySelectorAll('.cm-line'));
+        rawCode = lines.length ? lines.map(l => l.textContent || '').join('\n') : (cm.textContent || '');
+      }
       const code = node.querySelector ? node.querySelector('code') : null;
       const cls = code?.className || '';
-      const lang = (cls.match(/language-([\w+-]+)/) || [])[1] || '';
-      const rawCode = ((code ? code.textContent : node.textContent) || '').replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
+      const lang = (cls.match(/language-([\w+-]+)/) || [])[1] || node.getAttribute?.('data-language') || '';
+      if (!rawCode) {
+        if (code) {
+          rawCode = code.textContent || '';
+        } else if (node.cloneNode) {
+          const clone = node.cloneNode(true);
+          if (clone.querySelectorAll) {
+            clone.querySelectorAll('button, [role="button"], svg, copy-button, [data-testid*="copy"]').forEach(b => b.remove());
+          }
+          rawCode = clone.textContent || '';
+        } else {
+          rawCode = node.textContent || '';
+        }
+      }
+      rawCode = rawCode.replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
       const fence = '`'.repeat(Math.max(3, maxBacktickRun(rawCode) + 1));
       return `\n\n${fence}${lang}\n${rawCode}\n${fence}\n\n`;
     }
@@ -224,15 +243,47 @@
     return blocks;
   }
 
+  function querySelectorAllDeep(root, selector) {
+    const results = [];
+    const seen = new Set();
+    const visit = (node) => {
+      if (!node || typeof node.querySelectorAll !== 'function') return;
+      for (const el of node.querySelectorAll(selector)) {
+        if (!seen.has(el)) { seen.add(el); results.push(el); }
+      }
+      for (const el of node.querySelectorAll('*')) {
+        if (el.shadowRoot) visit(el.shadowRoot);
+      }
+    };
+    visit(root);
+    return results;
+  }
+
   function isContentImage(img) {
     if (!img) return false;
     const src = img.currentSrc || (img.getAttribute ? img.getAttribute('src') : null) || img.src || '';
     if (!src || /avatar|favicon|profile|googleusercontent\.com\/a\/|\/icons?\/|data:image\/svg/i.test(src)) return false;
-    if (img.closest && img.closest('button, [role="button"], bard-avatar, user-profile-picture, .avatar-container')) return false;
+    if (img.closest && img.closest('bard-avatar, user-profile-picture, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"]')) return false;
     const w = Number(img.getAttribute?.('width')) || img.naturalWidth || img.width || 0;
     const h = Number(img.getAttribute?.('height')) || img.naturalHeight || img.height || 0;
-    if ((w > 0 && w <= 36) || (h > 0 && h <= 36)) return false;
+    if ((w > 0 && w <= 40) || (h > 0 && h <= 40)) return false;
     return true;
+  }
+
+  function isContentGraphicNode(el) {
+    if (!el) return false;
+    if (el.closest && el.closest('bard-avatar, user-profile-picture, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"]')) return false;
+    const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+    let w = Number(el.getAttribute?.('width')) || el.width?.baseVal?.value || el.width || (rect ? rect.width : 0) || 0;
+    let h = Number(el.getAttribute?.('height')) || el.height?.baseVal?.value || el.height || (rect ? rect.height : 0) || 0;
+    if ((!w || !h) && el.getAttribute) {
+      const vb = (el.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+        if (!w) w = vb[2];
+        if (!h) h = vb[3];
+      }
+    }
+    return w >= 80 && h >= 60;
   }
 
   function captureImgSyncDataUri(img) {
@@ -255,7 +306,7 @@
 
   function extractImagesFromNode(node, platform, turnIdx) {
     if (!node || !node.querySelectorAll) return [];
-    const imgs = Array.from(node.querySelectorAll('img')).filter(isContentImage);
+    const imgs = querySelectorAllDeep(node, 'img').filter(isContentImage);
     const seen = new Set();
     const out = [];
     imgs.forEach((img, iIdx) => {
@@ -266,7 +317,7 @@
       const alt = (img.getAttribute ? img.getAttribute('alt') : '') || '';
       const uriSrc = dataURI || (src.startsWith('data:image/') ? src : '');
       const uriMimeM = uriSrc ? uriSrc.match(/^data:(image\/[a-z0-9+.-]+);/i) : null;
-      const urlExtM = typeof src === 'string' && !src.startsWith('data:') ? src.split('?')[0].split('#')[0].match(/\.(jpe?g|png|webp|gif|avif)$/i) : null;
+      const urlExtM = typeof src === 'string' && !src.startsWith('data:') && !src.startsWith('blob:') ? src.split('?')[0].split('#')[0].match(/\.(jpe?g|png|webp|gif|avif)$/i) : null;
       const mimeType = (uriMimeM?.[1] || (urlExtM ? `image/${urlExtM[1].toLowerCase().replace('jpg', 'jpeg')}` : 'image/png'))
         .toLowerCase()
         .replace('image/jpg', 'image/jpeg');
@@ -286,6 +337,67 @@
         dataURI: dataURI || (src.startsWith('data:image/') ? src : null),
         availability: dataURI || src.startsWith('data:image/') ? 'embedded' : 'referenced'
       });
+    });
+
+    const canvases = querySelectorAllDeep(node, 'canvas').filter(isContentGraphicNode);
+    canvases.forEach((canvas, cIdx) => {
+      try {
+        if (typeof canvas.toDataURL !== 'function') return;
+        const dataURI = canvas.toDataURL('image/png');
+        if (!dataURI || !dataURI.startsWith('data:image/')) return;
+        const filename = `${platform}_chart_${turnIdx + 1}_${cIdx + 1}.png`;
+        out.push({
+          id: `att_${platform}_canvas_${turnIdx + 1}_${cIdx + 1}`,
+          assetId: `att_${platform}_canvas_${turnIdx + 1}_${cIdx + 1}`,
+          sourceMessageId: `msg_${platform}_${turnIdx + 1}`,
+          name: canvas.getAttribute?.('aria-label') || filename,
+          filename,
+          mimeType: 'image/png',
+          kind: 'image',
+          sourceType: `${platform}-dom-canvas`,
+          sourceURL: null,
+          url: null,
+          dataURI,
+          availability: 'embedded'
+        });
+      } catch (_) {}
+    });
+
+    const svgs = querySelectorAllDeep(node, 'svg').filter(isContentGraphicNode);
+    svgs.forEach((svg, sIdx) => {
+      try {
+        const rect = typeof svg.getBoundingClientRect === 'function' ? svg.getBoundingClientRect() : null;
+        const svgWidth = Math.max(80, Math.round(Number(svg.getAttribute?.('width')) || (rect ? rect.width : 0) || 480));
+        const svgHeight = Math.max(60, Math.round(Number(svg.getAttribute?.('height')) || (rect ? rect.height : 0) || 320));
+        let rawSvg = '';
+        if (typeof XMLSerializer !== 'undefined') {
+          rawSvg = new XMLSerializer().serializeToString(svg);
+        } else if (svg.outerHTML) {
+          rawSvg = svg.outerHTML;
+        }
+        if (!rawSvg) return;
+        if (!/xmlns\s*=/.test(rawSvg)) {
+          rawSvg = rawSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+        }
+        const filename = `${platform}_graphic_${turnIdx + 1}_${sIdx + 1}.png`;
+        out.push({
+          id: `att_${platform}_svg_${turnIdx + 1}_${sIdx + 1}`,
+          assetId: `att_${platform}_svg_${turnIdx + 1}_${sIdx + 1}`,
+          sourceMessageId: `msg_${platform}_${turnIdx + 1}`,
+          name: svg.getAttribute?.('aria-label') || filename,
+          filename,
+          mimeType: 'image/png',
+          kind: 'image',
+          sourceType: `${platform}-dom-svg`,
+          sourceURL: null,
+          url: null,
+          dataURI: null,
+          rawSvg,
+          svgWidth,
+          svgHeight,
+          availability: 'referenced'
+        });
+      } catch (_) {}
     });
     return out;
   }
@@ -376,7 +488,11 @@
       const testId = (el.getAttribute && el.getAttribute('data-testid')) || '';
       const cls = el.className || '';
       const isUser = testId === 'user-message' || /\bfont-user-message\b/.test(cls);
-      const attachments = extractImagesFromNode(el, 'claude', turns.length);
+      const turnWrapper = el.closest ? el.closest('[data-testid="conversation-turn"], [data-test-render-count]') : null;
+      const mediaRoot = (turnWrapper && !nodes.some(other => other !== el && turnWrapper.contains && turnWrapper.contains(other)))
+        ? turnWrapper
+        : el;
+      const attachments = extractImagesFromNode(mediaRoot, 'claude', turns.length);
       const text = normalizeText(serializeDomToMarkdown(el) || el.textContent || '');
       if (text || attachments.length) turns.push({ role: isUser ? 'user' : 'assistant', text, attachments });
     }

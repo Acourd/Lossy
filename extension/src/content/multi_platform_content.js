@@ -327,7 +327,7 @@
   async function fetchAsDataUri(url, externalSignal) {
     if (!url) return null;
     if (/^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(url)) return { dataURI: url, mimeType: url.slice(5, url.indexOf(';')) };
-    if (!/^https?:\/\//i.test(url)) return null;
+    if (!/^(?:https?:|blob:)/i.test(url)) return null;
     const perReq = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const onExternalAbort = () => perReq?.abort();
     if (externalSignal) {
@@ -337,7 +337,7 @@
     const timer = perReq ? setTimeout(() => perReq.abort(), FETCH_TIMEOUT_MS) : null;
     try {
       const res = await fetch(url, { credentials: 'include', signal: perReq?.signal });
-      if (!res.ok) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const contentLen = Number(res.headers?.get('content-length') || 0);
       if (contentLen > MAX_IMAGE_BYTES) return null;
       const blob = await res.blob();
@@ -356,10 +356,60 @@
       });
       return dataURI ? { dataURI, mimeType } : null;
     } catch (_) {
+      if (/^https:\/\//i.test(url) && !externalSignal?.aborted && typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+        try {
+          const swRes = await new Promise((resolve) => {
+            try {
+              chrome.runtime.sendMessage({ action: 'FETCH_IMAGE_DATA_URI', url }, (r) => {
+                const err = chrome.runtime?.lastError;
+                resolve(err ? null : r);
+              });
+            } catch (_) {
+              resolve(null);
+            }
+          });
+          if (swRes && swRes.success && typeof swRes.dataURI === 'string' && SAFE_RASTER_MIME.test(swRes.mimeType || '')) {
+            return { dataURI: swRes.dataURI, mimeType: swRes.mimeType };
+          }
+        } catch (_) {}
+      }
       return null;
     } finally {
       if (timer) clearTimeout(timer);
       if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+
+  async function rasterizeSvgToPngDataUri(rawSvg, width, height) {
+    if (!rawSvg || typeof document === 'undefined' || typeof Image === 'undefined' || typeof URL === 'undefined' || typeof Blob === 'undefined') {
+      return null;
+    }
+    const blob = new Blob([rawSvg], { type: 'image/svg+xml;charset=utf-8' });
+    const objUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        const t = setTimeout(() => reject(new Error('SVG timeout')), 5000);
+        image.onload = () => { clearTimeout(t); resolve(image); };
+        image.onerror = () => { clearTimeout(t); reject(new Error('SVG load error')); };
+        image.src = objUrl;
+      });
+      const w = Math.max(80, Math.min(2048, Number(width) || img.naturalWidth || 480));
+      const h = Math.max(60, Math.min(2048, Number(height) || img.naturalHeight || 320));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const uri = canvas.toDataURL('image/png');
+      return uri && uri.startsWith('data:image/png') ? uri : null;
+    } catch (_) {
+      return null;
+    } finally {
+      try { URL.revokeObjectURL(objUrl); } catch (_) {}
     }
   }
 
@@ -371,7 +421,7 @@
       const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
       for (const att of atts) {
         allAtts.push(att);
-        if (!att.dataURI && att.sourceURL) pending.push(att);
+        if (!att.dataURI && (att.sourceURL || att.rawSvg)) pending.push(att);
       }
     }
     let cursor = 0;
@@ -380,6 +430,18 @@
       while (cursor < pending.length) {
         if (signal?.aborted) break;
         const att = pending[cursor++];
+        if (att.rawSvg) {
+          const pngUri = await rasterizeSvgToPngDataUri(att.rawSvg, att.svgWidth, att.svgHeight);
+          if (pngUri) {
+            att.dataURI = pngUri;
+            att.mimeType = 'image/png';
+            att.availability = 'embedded';
+          }
+          delete att.rawSvg;
+          delete att.svgWidth;
+          delete att.svgHeight;
+          continue;
+        }
         const hydrated = await fetchAsDataUri(att.sourceURL, signal);
         if (hydrated && hydrated.dataURI) {
           att.dataURI = hydrated.dataURI;
@@ -544,6 +606,29 @@
             sendResponse({ success: false, error: err.message });
           } finally {
             if (activeAbortController === controller) activeAbortController = null;
+          }
+        })();
+        return true;
+      }
+
+      if (message.action === 'RESOLVE_CONVERSATION_ASSETS') {
+        checkRouteChanged();
+        const curInfo = adapter ? adapter.detectPlatform(window.location?.href || '') : null;
+        if (!curInfo || (message.conversationId && curInfo.conversationId !== message.conversationId)) {
+          sendResponse({ success: false, error: 'SOURCE_IDENTITY_MISMATCH: La conversación activa no coincide.' });
+          return false;
+        }
+        (async () => {
+          try {
+            const conv = message.conversation ? JSON.parse(JSON.stringify(message.conversation)) : null;
+            if (!conv) {
+              sendResponse({ success: false, error: 'Conversación inválida' });
+              return;
+            }
+            await hydrateConversationImages(conv, null);
+            sendResponse({ success: true, data: conv });
+          } catch (err) {
+            sendResponse({ success: false, error: err.message || 'Error hidratando recursos' });
           }
         })();
         return true;

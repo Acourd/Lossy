@@ -348,7 +348,9 @@
 
       const pushCodeBlock = (cb) => {
         const safeLang = typeof cb?.language === 'string' ? cb.language.trim() : '';
-        const lang = safeLang ? ` [${safeLang.toUpperCase()}]` : '';
+        const isTextCard = ['text', 'txt', 'plaintext', 'plain', 'markdown', 'md', 'prompt', 'copy'].includes(safeLang.toLowerCase());
+        const lang = safeLang && !isTextCard ? ` [${safeLang.toUpperCase()}]` : '';
+        const blockTitle = isTextCard ? 'TEXTO COPIABLE' : ('CÓDIGO' + lang);
         const codeText = typeof cb?.code === 'string' ? cb.code : '';
         const lines = codeText.split('\n');
         bodyParagraphs.push(
@@ -359,7 +361,7 @@
           '    </w:pPr>\n' +
           '    <w:r>\n' +
           '      <w:rPr><w:b/><w:sz w:val="16"/><w:color w:val="4B5563"/></w:rPr>\n' +
-          `      <w:t>${escapeXml('CÓDIGO' + lang)}</w:t>\n` +
+          `      <w:t>${escapeXml(blockTitle)}</w:t>\n` +
           '    </w:r>\n' +
           '  </w:p>'
         );

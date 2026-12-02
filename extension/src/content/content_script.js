@@ -110,6 +110,38 @@
     if (lines.length <= 1) return lines[0] || '';
     return lines[0] + '\n' + lines.slice(1).map(l => (l.trim() ? pad + l : '')).join('\n');
   }
+  function extractPreBlock(preNode) {
+    const code = preNode.querySelector ? preNode.querySelector('code') : null;
+    let lang = (code?.className?.match(/language-([\w+-]+)/)?.[1]) || preNode.getAttribute?.('data-language') || '';
+    if (!lang && preNode.querySelector) {
+      const header = preNode.querySelector('span, div');
+      const hdrText = (header && !header.closest?.('button, [role="button"], .cm-content') && !header.querySelector?.('.cm-content, code'))
+        ? (header.textContent || '').trim()
+        : '';
+      if (hdrText && hdrText.length <= 24 && !/^(?:copiar|copy|editar|edit)\b/i.test(hdrText) && /^[a-z0-9_+-]+$/i.test(hdrText)) {
+        lang = hdrText.toLowerCase();
+      }
+    }
+    const cm = preNode.querySelector ? preNode.querySelector('.cm-content') : null;
+    let rawCode = '';
+    if (cm && cm.querySelectorAll) {
+      const lines = Array.from(cm.querySelectorAll('.cm-line'));
+      rawCode = lines.length ? lines.map(l => l.textContent || '').join('\n') : (cm.textContent || '');
+    } else if (code) {
+      rawCode = code.textContent || '';
+    } else if (preNode.cloneNode) {
+      const clone = preNode.cloneNode(true);
+      if (clone.querySelectorAll) {
+        clone.querySelectorAll('button, [role="button"], svg, [data-testid*="copy"], .sticky').forEach(el => el.remove());
+      }
+      rawCode = clone.textContent || '';
+    } else {
+      rawCode = preNode.textContent || '';
+    }
+    rawCode = rawCode.replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
+    const fence = buildSafeCodeFence(rawCode);
+    return '\n\n' + fence + lang + '\n' + rawCode + '\n' + fence + '\n\n';
+  }
   function messageDomText(node, listDepthOrIndent = '') {
     if (!node) return '';
     if (node.nodeType === 3) return node.textContent || '';
@@ -121,13 +153,7 @@
     if (tag === 'br') return '\n';
     if (tag === 'hr') return '\n\n---\n\n';
     if (tag === 'table') return serializeTableDom(node);
-    if (tag === 'pre') {
-      const code=node.querySelector('code');
-      const lang=code?.className?.match(/language-([\w+-]+)/)?.[1] || '';
-      const rawCode = (code?.textContent || node.textContent || '').replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
-      const fence = buildSafeCodeFence(rawCode);
-      return '\n\n' + fence + lang + '\n' + rawCode + '\n' + fence + '\n\n';
-    }
+    if (tag === 'pre') return extractPreBlock(node);
     if (tag === 'ol' || tag === 'ul') {
       let itemNum = tag === 'ol' ? (parseInt(node.getAttribute?.('start') || '1', 10) || 1) : 1;
       const items = joinMarkdownParts(Array.from(node.childNodes || []).map(child => {

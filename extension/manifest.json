@@ -71,6 +71,8 @@
     "https://claude.ai/*",
     "https://gemini.google.com/*",
     "https://*.googleusercontent.com/*",
+    "https://*.gstatic.com/*",
+    "https://*.anthropic.com/*",
     "https://*.oaiusercontent.com/*"
   ],
   "web_accessible_resources": [
