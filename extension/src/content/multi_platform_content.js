@@ -27,6 +27,7 @@
   let lastDomState = null;
   let pendingNavTransition = false;
   let domObserverInitialized = false;
+  let baselineTimer = null;
   const foreignSignaturesByConv = new Map(); // convId -> Set<string>
   const foreignTurnsByConv = new Map();      // convId -> Set<string>
 
@@ -189,10 +190,15 @@
           attMatch = true;
         }
         if (!textMatch && curParsed.b && prevParsed.b) {
-          if (curParsed.b === prevParsed.b ||
-              (curParsed.b.length >= 10 && prevParsed.b.length >= 10 &&
-               (prevParsed.b.includes(curParsed.b) || curParsed.b.includes(prevParsed.b)))) {
+          if (curParsed.b === prevParsed.b) {
             textMatch = true;
+          } else if (curParsed.b.length >= 10 && prevParsed.b.length >= 10) {
+            const shorterLen = Math.min(curParsed.b.length, prevParsed.b.length);
+            const longerLen = Math.max(curParsed.b.length, prevParsed.b.length);
+            if (shorterLen / longerLen >= 0.5 &&
+                (prevParsed.b.includes(curParsed.b) || curParsed.b.includes(prevParsed.b))) {
+              textMatch = true;
+            }
           }
         }
         if (textMatch && attMatch) break;
@@ -258,6 +264,10 @@
     }
     navGeneration++;
     pendingNavTransition = true;
+    if (baselineTimer) {
+      clearTimeout(baselineTimer);
+      baselineTimer = null;
+    }
     if (activeAbortController) {
       try { activeAbortController.abort(); } catch (_) {}
     }
@@ -309,6 +319,14 @@
         }
       }
     }
+    const scheduleDomBaseline = () => {
+      if (baselineTimer) return;
+      baselineTimer = setTimeout(() => {
+        baselineTimer = null;
+        if (checkRouteChanged()) return;
+        recordCurrentDomBaseline();
+      }, 250);
+    };
     if (!domObserverInitialized && typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
       domObserverInitialized = true;
       try {
@@ -316,7 +334,7 @@
         if (rootNode) {
           const observer = new MutationObserver(() => {
             if (checkRouteChanged()) return;
-            recordCurrentDomBaseline();
+            scheduleDomBaseline();
           });
           observer.observe(rootNode, { childList: true, subtree: true, characterData: true });
         }

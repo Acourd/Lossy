@@ -632,7 +632,7 @@ function initPopup() {
             const u = new URL(acquired.source.url);
             const host = u.hostname.toLowerCase();
             const okHost = detectedPlat === 'claude' ? host === 'claude.ai' : (detectedPlat === 'gemini' ? host === 'gemini.google.com' : (host === 'chatgpt.com' || host === 'chat.openai.com'));
-            const pathId = u.pathname.match(/\/(?:c|chat|app)\/([a-zA-Z0-9_-]+)/)?.[1] || '';
+            const pathId = u.pathname.match(/\/(?:c|chat|app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)/)?.[1] || '';
             if (!okHost || (targetConvId && pathId && pathId !== targetConvId)) urlInvalid = true;
           } catch (_) {
             urlInvalid = true;

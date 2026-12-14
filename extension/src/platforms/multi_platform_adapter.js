@@ -41,12 +41,13 @@
       'model-thoughts', 'thought-header', 'sources-carousel',
       'sources-carousel-inline', 'response-footer', 'message-actions',
       'tts-control', 'thumb-up-button', 'thumb-down-button', 'copy-button',
-      'bard-avatar', 'user-profile-picture'
+      'bard-avatar', 'user-profile-picture',
+      'export-to-sheets-button', 'table-footer'
     ].includes(tag)) {
       return true;
     }
     const cls = typeof node.className === 'string' ? node.className : '';
-    if (/(?:^|\s)(?:cdk-visually-hidden|sr-only|visually-hidden|thoughts-container|thoughts-header|thinking-container|thinking-panel|thought-summary|search-chip|grounding-attributions|response-container-footer|query-header|avatar-container)(?:\s|$)/i.test(cls)) {
+    if (/(?:^|\s)(?:cdk-visually-hidden|sr-only|visually-hidden|thoughts-container|thoughts-header|thinking-container|thinking-panel|thought-summary|search-chip|grounding-attributions|response-container-footer|query-header|avatar-container|code-block-decoration|table-footer|export-sheets-button|katex-mathml)(?:\s|$)/i.test(cls)) {
       return true;
     }
     const ariaHidden = node.getAttribute ? node.getAttribute('aria-hidden') : null;
@@ -123,16 +124,46 @@
     return acc;
   }
 
+  function extractGeminiCodeBlockLang(codeBlockNode) {
+    if (!codeBlockNode || typeof codeBlockNode.querySelector !== 'function') return '';
+    const dec = codeBlockNode.querySelector('.code-block-decoration span, .code-block-decoration');
+    if (!dec) return '';
+    const raw = String(dec.textContent || '')
+      .replace(/(?:copiar c[oó]digo|copy code|copiar|copy)/gi, '')
+      .trim();
+    const m = raw.match(/^([a-zA-Z0-9_+#.-]{1,24})$/);
+    return m ? m[1].toLowerCase() : '';
+  }
+
   function serializeDomToMarkdown(node) {
     if (!node) return '';
     if (node.nodeType === 3) return node.textContent || '';
     if (isIgnoredUiNode(node)) return '';
 
     const tag = (node.tagName || '').toLowerCase();
+    const clsStr = typeof node.className === 'string' ? node.className : '';
+    const dataMath = node.getAttribute ? node.getAttribute('data-math') : null;
+    if (dataMath && String(dataMath).trim()) {
+      const expr = String(dataMath).trim();
+      const isBlock = /\bmath-block\b/i.test(clsStr) || tag === 'div';
+      return isBlock ? `\n\n$$\n${expr}\n$$\n\n` : `$${expr}$`;
+    }
     if (tag === 'img') return '';
     if (tag === 'br') return '\n';
     if (tag === 'hr') return '\n\n---\n\n';
     if (tag === 'table') return serializeTableToMarkdown(node);
+
+    if (tag === 'code-block') {
+      const pre = node.querySelector ? node.querySelector('pre') : null;
+      if (pre) {
+        const blockLang = extractGeminiCodeBlockLang(node);
+        const serializedPre = serializeDomToMarkdown(pre);
+        if (blockLang && /^\n\n(`{3,})\n/.test(serializedPre)) {
+          return serializedPre.replace(/^\n\n(`{3,})\n/, `\n\n$1${blockLang}\n`);
+        }
+        return serializedPre;
+      }
+    }
 
     if (tag === 'pre') {
       const cm = node.querySelector ? node.querySelector('.cm-content') : null;
@@ -143,7 +174,11 @@
       }
       const code = node.querySelector ? node.querySelector('code') : null;
       const cls = code?.className || '';
-      const lang = (cls.match(/language-([\w+-]+)/) || [])[1] || node.getAttribute?.('data-language') || '';
+      const parentCodeBlock = node.closest ? node.closest('code-block') : null;
+      const lang = (cls.match(/language-([\w+-]+)/) || [])[1]
+        || node.getAttribute?.('data-language')
+        || extractGeminiCodeBlockLang(parentCodeBlock)
+        || '';
       if (!rawCode) {
         if (code) {
           rawCode = code.textContent || '';
@@ -553,7 +588,16 @@
     if (!doc || typeof doc.querySelectorAll !== 'function') {
       return buildCanonical('gemini', 'Gemini', detected.conversationId, url, 'Conversación Gemini', []);
     }
-    const title = (doc.title || '').replace(/\s*[-–|]\s*(?:Google\s+)?Gemini\s*$/i, '').trim() || 'Conversación Gemini';
+    const rawDocTitle = (doc.title || '')
+      .replace(/^\s*(?:Google\s+)?Gemini\s*$/i, '')
+      .replace(/\s*[-–|]\s*(?:Google\s+)?Gemini\s*$/i, '')
+      .trim();
+    const domTitleEl = typeof doc.querySelector === 'function'
+      ? doc.querySelector('[data-test-id="conversation-title"], .conversation-title')
+      : null;
+    const domTitle = String(domTitleEl?.textContent || '')
+      .replace(/^\s*(?:Google\s+)?Gemini\s*$/i, '')
+      .trim();
     const nodes = Array.from(doc.querySelectorAll(
       'user-query, model-response, .query-text, .model-response-text'
     ));
@@ -582,6 +626,16 @@
       const text = normalizeText(serializeDomToMarkdown(contentRoot) || contentRoot.textContent || '');
       if (text || attachments.length) turns.push({ role: isUser ? 'user' : 'assistant', text, attachments });
     }
+
+    let derivedTitle = rawDocTitle || domTitle;
+    if (!derivedTitle) {
+      const firstUser = turns.find(t => t.role === 'user' && t.text);
+      if (firstUser) {
+        const firstLine = firstUser.text.split('\n').map(l => l.trim()).find(Boolean) || '';
+        derivedTitle = firstLine.length > 80 ? `${firstLine.slice(0, 77).trim()}...` : firstLine;
+      }
+    }
+    const title = derivedTitle || 'Conversación Gemini';
 
     return buildCanonical('gemini', 'Gemini', detected.conversationId, url, title, turns);
   }

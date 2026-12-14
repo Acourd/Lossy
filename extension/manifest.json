@@ -28,7 +28,9 @@
     {
       "matches": [
         "https://chatgpt.com/*",
-        "https://chat.openai.com/*"
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*"
       ],
       "js": [
         "src/core/canonical/canonical_schema.js",
@@ -72,6 +74,8 @@
     "https://gemini.google.com/*",
     "https://*.googleusercontent.com/*",
     "https://*.gstatic.com/*",
+    "https://lh3.google.com/*",
+    "https://*.usercontent.google.com/*",
     "https://*.anthropic.com/*",
     "https://*.oaiusercontent.com/*"
   ],
@@ -84,7 +88,9 @@
       ],
       "matches": [
         "https://chatgpt.com/*",
-        "https://chat.openai.com/*"
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*"
       ]
     }
   ]

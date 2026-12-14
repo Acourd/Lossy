@@ -142,19 +142,26 @@
     let res = await safeSendTabMessage(tabId, message);
     if (res && !res.success && res.isConnectionError && typeof chrome !== 'undefined' && chrome.scripting && chrome.scripting.executeScript) {
       try {
+        const targetPlatform = String(message?.platform || '').toLowerCase();
+        const injectFiles = (targetPlatform === 'gemini' || targetPlatform === 'claude')
+          ? [
+              'src/platforms/multi_platform_adapter.js',
+              'src/content/multi_platform_content.js'
+            ]
+          : [
+              'src/core/canonical/canonical_schema.js',
+              'src/core/canonical_model.js',
+              'src/core/portability/zip_builder.js',
+              'src/core/portability/pdf_builder.js',
+              'src/core/portability/docx_builder.js',
+              'src/core/portability/export_center.js',
+              'src/platforms/chatgpt/chatgpt_assets.js',
+              'src/platforms/chatgpt/structured/chatgpt_structured_acquisition.js',
+              'src/content/content_script.js'
+            ];
         await chrome.scripting.executeScript({
           target: { tabId },
-          files: [
-            'src/core/canonical/canonical_schema.js',
-            'src/core/canonical_model.js',
-            'src/core/portability/zip_builder.js',
-            'src/core/portability/pdf_builder.js',
-            'src/core/portability/docx_builder.js',
-            'src/core/portability/export_center.js',
-            'src/platforms/chatgpt/chatgpt_assets.js',
-            'src/platforms/chatgpt/structured/chatgpt_structured_acquisition.js',
-            'src/content/content_script.js'
-          ]
+          files: injectFiles
         });
         res = await safeSendTabMessage(tabId, message);
       } catch (_) {}
@@ -1197,7 +1204,15 @@
       return { urls: ['https://claude.ai/*'], matchTab: (t, id) => Boolean(t.url && t.url.includes(`/chat/${id}`)), allowStructuredFallback: false };
     }
     if (platform === 'gemini') {
-      return { urls: ['https://gemini.google.com/*'], matchTab: (t, id) => Boolean(t.url && t.url.includes(`/app/${id}`)), allowStructuredFallback: false };
+      return {
+        urls: ['https://gemini.google.com/*'],
+        matchTab: (t, id) => {
+          if (!t.url) return false;
+          const m = String(t.url).match(/\/(?:app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)/);
+          return Boolean(m && m[1] === id);
+        },
+        allowStructuredFallback: false
+      };
     }
     return { urls: ['https://chatgpt.com/*', 'https://chat.openai.com/*'], matchTab: (t, id) => Boolean(t.url && t.url.includes(`/c/${id}`)), allowStructuredFallback: true };
   }
@@ -1245,7 +1260,7 @@
         err.nonRetryable = true;
         throw err;
       }
-      const urlConvMatch = parsed.pathname.match(/\/(?:c|chat|app)\/([a-zA-Z0-9_-]+)/);
+      const urlConvMatch = parsed.pathname.match(/\/(?:c|chat|app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)/);
       if (urlConvMatch && urlConvMatch[1] && expectedConvId && urlConvMatch[1] !== expectedConvId) {
         const err = new Error(`SOURCE_IDENTITY_MISMATCH: ID de conversación en URL (${urlConvMatch[1]}) != ${expectedConvId}.`);
         err.code = 'SOURCE_IDENTITY_MISMATCH';
