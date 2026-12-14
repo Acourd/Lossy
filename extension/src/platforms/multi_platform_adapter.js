@@ -193,7 +193,7 @@
       const code = node.querySelector ? node.querySelector('code') : null;
       const cls = code?.className || '';
       const parentCodeBlock = node.closest ? node.closest('code-block') : null;
-      const lang = (cls.match(/language-([\w+-]+)/) || [])[1]
+      const lang = (cls.match(/language-([\w+#.-]+)/) || [])[1]
         || node.getAttribute?.('data-language')
         || extractGeminiCodeBlockLang(parentCodeBlock)
         || '';

@@ -627,7 +627,9 @@ function initPopup() {
         const detectedPlat = String(detectedActive.platform || 'chatgpt').toLowerCase();
         const receivedPlat = acquired.source?.platform ? String(acquired.source.platform).toLowerCase() : null;
         let urlInvalid = false;
-        if (acquired.source?.url) {
+        if ((detectedPlat === 'gemini' || detectedPlat === 'claude') && targetConvId && !acquired.source?.url) {
+          urlInvalid = true;
+        } else if (acquired.source?.url) {
           try {
             const u = new URL(acquired.source.url);
             const host = u.hostname.toLowerCase();

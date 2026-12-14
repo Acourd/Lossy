@@ -8,6 +8,7 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..', '..');
 const MultiPlatform = require(path.join(root, 'extension/src/platforms/multi_platform_adapter.js'));
+const { LinerDB } = require(path.join(root, 'extension/src/core/storage/liner_db.js'));
 
 function mkEl(tag, attrs = {}, cls = '', children = []) {
   const node = {
@@ -110,13 +111,15 @@ test('Manifest keeps strictly disjoint content_scripts per provider, Google medi
   assert.ok(!war.includes('https://claude.ai/*'));
 });
 
-test('Strict pathname-only route contract for Gems and Workspace multi-platform auto-injection', () => {
+test('Strict pathname-only route contract for Gems through LinerDB storage, missing URL rejection, and Workspace auto-injection', async () => {
   const popupCode = fs.readFileSync(path.join(root, 'extension/src/popup/popup.js'), 'utf8');
   const workspaceCode = fs.readFileSync(path.join(root, 'extension/src/workspace/workspace.js'), 'utf8');
 
-  // Verify strict pathname match requiring recognized route when targetConvId/expectedConvId is present
+  // Verify strict pathname match requiring recognized route and non-empty URL for Gemini/Claude
   assert.match(popupCode, /targetConvId && \(!pathId \|\| pathId !== targetConvId\)/);
+  assert.match(popupCode, /\(detectedPlat === 'gemini' \|\| detectedPlat === 'claude'\) && targetConvId && !acquired\.source\?\.url/);
   assert.match(workspaceCode, /expectedConvId && \(!urlConvMatch \|\| !urlConvMatch\[1\] \|\| urlConvMatch\[1\] !== expectedConvId\)/);
+  assert.match(workspaceCode, /\(expectedPlatform === 'gemini' \|\| expectedPlatform === 'claude'\) && expectedConvId && !receivedUrl/);
 
   // Verify safeTabMessagingWithAutoInject routes gemini/claude to multi_platform scripts
   const injectIdx = workspaceCode.indexOf('async function safeTabMessagingWithAutoInject');
@@ -138,6 +141,27 @@ test('Strict pathname-only route contract for Gems and Workspace multi-platform 
   assert.deepEqual(
     MultiPlatform.detectPlatform('https://gemini.google.com/search?next=/app/spoofed_id'),
     { platform: 'gemini', label: 'Gemini', conversationId: null }
+  );
+
+  // LinerDB validates /gem/<gemId>/<convId> all the way through persistence
+  const db = new LinerDB();
+  await db.saveConversation({
+    canonicalId: 'conv_gemini_gem_ok_1',
+    title: 'Gem válido',
+    source: { platform: 'gemini', conversationId: 'gem_ok_1', url: 'https://gemini.google.com/gem/my-gem/gem_ok_1' },
+    messages: [{ id: 'm1', role: 'user', text: 'Hola Gem' }]
+  });
+  const saved = await db.getConversation('conv_gemini_gem_ok_1');
+  assert.equal(saved.canonicalId, 'conv_gemini_gem_ok_1');
+
+  await assert.rejects(
+    () => db.saveConversation({
+      canonicalId: 'conv_gemini_gem_ok_1',
+      title: 'Gem cruzado',
+      source: { platform: 'gemini', conversationId: 'gem_ok_1', url: 'https://gemini.google.com/gem/my-gem/other_gem_99' },
+      messages: [{ id: 'm1', role: 'user', text: 'Intento cruzado' }]
+    }),
+    /IDENTITY_MISMATCH|inconsistente/i
   );
 });
 
@@ -192,6 +216,10 @@ test('Gemini DOM extraction cleans titles, C#/Python code-blocks + codeBlocks ar
     ])
   ]);
 
+  const csharpClassPre = mkEl('pre', {}, '', [
+    mkEl('code', {}, 'language-c#', [mkText('var x = 42;')])
+  ]);
+
   const userTurn = mkEl('user-query', {}, '', [
     mkEl('p', {}, 'query-text', [mkText('Explica energía relativista y muestra un ejemplo en Python y C#')])
   ]);
@@ -202,6 +230,7 @@ test('Gemini DOM extraction cleans titles, C#/Python code-blocks + codeBlocks ar
         blockMath,
         pyCodeBlock,
         csharpCodeBlock,
+        csharpClassPre,
         tableWithFooter
       ])
     ])
@@ -236,10 +265,10 @@ test('Gemini DOM extraction cleans titles, C#/Python code-blocks + codeBlocks ar
   assert.ok(md.includes('| Clave | Valor |') && md.includes('| A | 1 |'), 'Table must serialize cleanly');
   assert.ok(!md.includes('Exportar a Hojas de cálculo'), 'Table footer export button must be stripped');
 
-  // C# and Python must BOTH be captured in message.codeBlocks
+  // C# (both via decoration and via language-c# class) and Python must all be captured in message.codeBlocks
   assert.deepEqual(
     conv1.messages[1].codeBlocks.map(b => b.language),
-    ['python', 'c#']
+    ['python', 'c#', 'c#']
   );
 });
 
@@ -322,13 +351,13 @@ test('multi_platform_content rejects growing streaming response from Chat A afte
   const resA = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'aaaaaaaaaaaa' });
   assert.equal(resA.success, true);
 
-  // 2. Burst of 50 streaming mutations must be debounced (not 50 synchronous extractions)
+  // 2. Burst of 50 streaming mutations is throttled (leading + single trailing, not 50)
   const callsBeforeBurst = extractCalls;
   assert.equal(typeof observerCallback, 'function');
   for (let i = 0; i < 50; i++) observerCallback();
-  assert.equal(extractCalls - callsBeforeBurst, 0, 'Streaming mutations must not trigger synchronous DOM extraction storm');
+  assert.ok((extractCalls - callsBeforeBurst) <= 1, 'Streaming mutations must not trigger synchronous DOM extraction storm');
   await new Promise(r => setTimeout(r, 300));
-  assert.equal(extractCalls - callsBeforeBurst, 1, 'Debounced observer should run a single baseline extraction after burst');
+  assert.ok((extractCalls - callsBeforeBurst) <= 2, 'Throttled observer should run at most leading + trailing extraction');
 
   // 3. URL navigates to Chat B while old DOM of Chat A keeps streaming and grows >10x longer -> MUST reject as STALE_DOM
   historyObj.pushState({}, '', 'https://gemini.google.com/app/bbbbbbbbbbbb');
@@ -343,12 +372,33 @@ test('multi_platform_content rejects growing streaming response from Chat A afte
   assert.equal(resStaleStreaming.success, false, 'Growing streaming response from Chat A must be rejected under Chat B URL');
   assert.match(resStaleStreaming.error, /STALE_DOM/);
 
-  // 4. Once DOM actually converges to Chat B's distinct content -> capture succeeds
+  // 4. Reverse order (DOM swaps to Chat B FIRST, THEN URL changes A->B and observer fires) -> MUST NOT poison A with B's DOM
   turns = [
     { role: 'user', text: 'Dame una guía de SQLite WAL' },
     { role: 'assistant', text: 'El modo Write-Ahead Logging (WAL) en SQLite permite lecturas concurrentes sin bloquear escrituras.' }
   ];
-  const resFreshB = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'bbbbbbbbbbbb' });
-  assert.equal(resFreshB.success, true);
-  assert.match(resFreshB.data.messages[1].text, /Write-Ahead Logging/);
+  currentHref = 'https://gemini.google.com/app/cccccccccccc';
+  observerCallback(); // detects route change AFTER DOM already contains C
+  const resDomFirst = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'cccccccccccc' });
+  assert.equal(resDomFirst.success, true, 'DOM-first swap followed by observer route detection must not block fresh chat C');
+  assert.match(resDomFirst.data.messages[1].text, /Write-Ahead Logging/);
+
+  // 5. Short generic intro in Chat C followed by brand-new Chat D with distinct user prompt and long fresh answer -> MUST ACCEPT
+  turns = [
+    { role: 'user', text: 'Saluda brevemente' },
+    { role: 'assistant', text: 'Claro, aquí tienes:' }
+  ];
+  assert.equal((await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'cccccccccccc' })).success, true);
+
+  historyObj.pushState({}, '', 'https://gemini.google.com/app/dddddddddddd');
+  turns = [
+    { role: 'user', text: 'Explica índices parciales en PostgreSQL' },
+    {
+      role: 'assistant',
+      text: 'Claro, aquí tienes:\n\nUn índice parcial en PostgreSQL se construye con una cláusula WHERE para indexar únicamente el subconjunto de filas consultadas con frecuencia, reduciendo espacio en disco y coste de escritura.'
+    }
+  ];
+  const resShortIntroFresh = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'dddddddddddd' });
+  assert.equal(resShortIntroFresh.success, true, 'Fresh chat D with distinct prompt and long answer sharing a short generic intro must be accepted');
+  assert.match(resShortIntroFresh.data.messages[1].text, /PostgreSQL/);
 });

@@ -1245,6 +1245,12 @@
       throw err;
     }
     const receivedUrl = String(ext?.source?.url || '').trim();
+    if ((expectedPlatform === 'gemini' || expectedPlatform === 'claude') && expectedConvId && !receivedUrl) {
+      const err = new Error(`SOURCE_IDENTITY_MISMATCH: URL de origen ausente para ${expectedPlatform} (${expectedConvId}).`);
+      err.code = 'SOURCE_IDENTITY_MISMATCH';
+      err.nonRetryable = true;
+      throw err;
+    }
     if (receivedUrl) {
       let parsed = null;
       try { parsed = new URL(receivedUrl); } catch (_) {}

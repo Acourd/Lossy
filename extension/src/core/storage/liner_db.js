@@ -55,7 +55,12 @@
       if (EXPECTED_HOSTS_BY_PLATFORM.chatgpt.has(host)) platform = 'chatgpt';
       else if (EXPECTED_HOSTS_BY_PLATFORM.claude.has(host)) platform = 'claude';
       else if (EXPECTED_HOSTS_BY_PLATFORM.gemini.has(host)) platform = 'gemini';
-      const pathMatch = u.pathname.match(/\/(?:c|chat|app)\/([a-zA-Z0-9_-]+)/);
+      const pathRegex = platform === 'claude'
+        ? /\/chat\/([a-zA-Z0-9_-]+)(?:\/|$)/
+        : (platform === 'gemini'
+          ? /\/(?:app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)(?:\/|$)/
+          : /\/c\/([a-zA-Z0-9_-]+)(?:\/|$)/);
+      const pathMatch = u.pathname.match(pathRegex);
       return {
         host,
         platform,
