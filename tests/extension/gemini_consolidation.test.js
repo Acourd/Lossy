@@ -493,3 +493,107 @@ test('Gemini new-chat promotion (/app -> /app/<id>) and sidebar [data-conversati
   assert.equal(resMainMismatch.success, false, 'Mismatched main [data-conversation-id] must reject capture as STALE_DOM');
   assert.match(resMainMismatch.error, /STALE_DOM/);
 });
+
+test('Gemini chart capture excludes 192x192 Google grounding logos (rendered <=40px) and captures iframe/dark-mode SVG charts with explicit dimensions and background', () => {
+  const googleLogoImg = {
+    nodeType: 1,
+    tagName: 'IMG',
+    className: '',
+    src: 'https://www.gstatic.com/images/branding/product/2x/googleg_96dp.png',
+    naturalWidth: 192,
+    naturalHeight: 192,
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({ width: 20, height: 20 }),
+    closest: () => null
+  };
+
+  const renderedSmallImg = {
+    nodeType: 1,
+    tagName: 'IMG',
+    className: '',
+    src: 'https://lh3.googleusercontent.com/some-source-badge',
+    naturalWidth: 192,
+    naturalHeight: 192,
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({ width: 18, height: 18 }),
+    closest: () => null
+  };
+
+  const svgAttrs = { width: '100%', 'aria-label': 'Rendimiento técnico por benchmark' };
+  const darkCardParent = { tagName: 'DIV', parentElement: null };
+  const chartSvg = {
+    nodeType: 1,
+    tagName: 'SVG',
+    className: '',
+    parentElement: darkCardParent,
+    getAttribute: k => svgAttrs[k] ?? null,
+    setAttribute: (k, v) => { svgAttrs[k] = v; },
+    getBoundingClientRect: () => ({ width: 640, height: 320 }),
+    closest: () => null,
+    querySelectorAll: () => [],
+    cloneNode() {
+      const clonedAttrs = { ...svgAttrs };
+      return {
+        nodeType: 1,
+        tagName: 'SVG',
+        getAttribute: k => clonedAttrs[k] ?? null,
+        setAttribute: (k, v) => { clonedAttrs[k] = v; },
+        querySelectorAll: () => [],
+        get outerHTML() {
+          return `<svg width="${clonedAttrs.width}" height="${clonedAttrs.height}" viewBox="${clonedAttrs.viewBox}"><rect x="10" y="10" width="20" height="80" fill="#5e6ad2"/></svg>`;
+        }
+      };
+    }
+  };
+
+  const chartIframe = {
+    nodeType: 1,
+    tagName: 'IFRAME',
+    contentDocument: {
+      querySelectorAll(sel) {
+        if (sel === 'svg') return [chartSvg];
+        return [];
+      }
+    }
+  };
+
+  const modelTurn = {
+    nodeType: 1,
+    tagName: 'MODEL-RESPONSE',
+    className: '',
+    childNodes: [mkEl('p', {}, '', [mkText('Rendimiento técnico por benchmark (escala 0–100)')])],
+    textContent: 'Rendimiento técnico por benchmark (escala 0–100)',
+    getAttribute: () => null,
+    closest: () => null,
+    contains: () => false,
+    querySelector: () => null,
+    querySelectorAll(sel) {
+      if (sel === 'img') return [googleLogoImg, renderedSmallImg];
+      if (sel === '*') return [chartIframe];
+      return [];
+    }
+  };
+
+  const prevGetCS = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = (el) => {
+    if (el === darkCardParent) return { backgroundColor: 'rgb(30, 31, 32)' };
+    return { backgroundColor: 'rgba(0, 0, 0, 0)', getPropertyValue: () => '' };
+  };
+  try {
+    const conv = MultiPlatform.extractGeminiDom(
+      { title: 'Comparativa - Gemini', querySelectorAll: () => [modelTurn] },
+      'https://gemini.google.com/app/chart_test_1'
+    );
+    assert.equal(conv.messages.length, 1);
+    assert.equal(conv.messages[0].attachments.length, 1, 'Only the chart SVG should be captured; Google logo and <=40px badges must be excluded');
+    const att = conv.messages[0].attachments[0];
+    assert.equal(att.sourceType, 'gemini-dom-svg');
+    assert.equal(att.svgWidth, 640);
+    assert.equal(att.svgHeight, 320);
+    assert.equal(att.svgBgColor, 'rgb(30, 31, 32)');
+    assert.ok(att.rawSvg.includes('width="640"') && att.rawSvg.includes('height="320"') && att.rawSvg.includes('viewBox="0 0 640 320"'));
+  } finally {
+    if (prevGetCS === undefined) delete globalThis.getComputedStyle;
+    else globalThis.getComputedStyle = prevGetCS;
+  }
+});

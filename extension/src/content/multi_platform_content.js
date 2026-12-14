@@ -426,7 +426,7 @@
     }
   }
 
-  async function rasterizeSvgToPngDataUri(rawSvg, width, height) {
+  async function rasterizeSvgToPngDataUri(rawSvg, width, height, bgColor) {
     if (!rawSvg || typeof document === 'undefined' || typeof Image === 'undefined' || typeof URL === 'undefined' || typeof Blob === 'undefined') {
       return null;
     }
@@ -447,7 +447,7 @@
       canvas.height = h;
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = (typeof bgColor === 'string' && bgColor.trim()) ? bgColor.trim() : '#ffffff';
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
       const uri = canvas.toDataURL('image/png');
@@ -477,7 +477,7 @@
         if (signal?.aborted) break;
         const att = pending[cursor++];
         if (att.rawSvg) {
-          const pngUri = await rasterizeSvgToPngDataUri(att.rawSvg, att.svgWidth, att.svgHeight);
+          const pngUri = await rasterizeSvgToPngDataUri(att.rawSvg, att.svgWidth, att.svgHeight, att.svgBgColor);
           if (pngUri) {
             att.dataURI = pngUri;
             att.mimeType = 'image/png';
@@ -486,6 +486,7 @@
           delete att.rawSvg;
           delete att.svgWidth;
           delete att.svgHeight;
+          delete att.svgBgColor;
           continue;
         }
         const hydrated = await fetchAsDataUri(att.sourceURL, signal);

@@ -306,6 +306,11 @@
       }
       for (const el of node.querySelectorAll('*')) {
         if (el.shadowRoot) visit(el.shadowRoot);
+        if ((el.tagName || '').toLowerCase() === 'iframe') {
+          try {
+            if (el.contentDocument) visit(el.contentDocument);
+          } catch (_) {}
+        }
       }
     };
     visit(root);
@@ -315,12 +320,33 @@
   function isContentImage(img) {
     if (!img) return false;
     const src = img.currentSrc || (img.getAttribute ? img.getAttribute('src') : null) || img.src || '';
-    if (!src || /avatar|favicon|profile|googleusercontent\.com\/a\/|\/icons?\/|data:image\/svg/i.test(src)) return false;
-    if (img.closest && img.closest('bard-avatar, user-profile-picture, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"]')) return false;
+    if (!src || /avatar|favicon|profile|googleusercontent\.com\/a\/|\/icons?\/|data:image\/svg|gstatic\.com\/images\/branding|googlelogo|faviconV2/i.test(src)) return false;
+    if (img.closest && img.closest(
+      'bard-avatar, user-profile-picture, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"], model-thoughts, thought-header, sources-carousel, sources-carousel-inline, .thoughts-container, .grounding-attributions, .search-chip, .source-icon'
+    )) return false;
+    const rect = typeof img.getBoundingClientRect === 'function' ? img.getBoundingClientRect() : null;
+    if (rect && ((rect.width > 0 && rect.width <= 40) || (rect.height > 0 && rect.height <= 40))) return false;
     const w = Number(img.getAttribute?.('width')) || img.naturalWidth || img.width || 0;
     const h = Number(img.getAttribute?.('height')) || img.naturalHeight || img.height || 0;
     if ((w > 0 && w <= 40) || (h > 0 && h <= 40)) return false;
     return true;
+  }
+
+  function detectContainerBackgroundColor(el) {
+    if (!el || typeof getComputedStyle !== 'function') return null;
+    let cur = el;
+    let depth = 0;
+    while (cur && depth < 8) {
+      try {
+        const bg = getComputedStyle(cur)?.backgroundColor || '';
+        if (bg && bg !== 'transparent' && !/^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/i.test(bg)) {
+          return bg;
+        }
+      } catch (_) {}
+      cur = cur.parentElement || cur.parentNode;
+      depth++;
+    }
+    return null;
   }
 
   function isContentGraphicNode(el) {
@@ -396,7 +422,23 @@
     canvases.forEach((canvas, cIdx) => {
       try {
         if (typeof canvas.toDataURL !== 'function') return;
-        const dataURI = canvas.toDataURL('image/png');
+        let dataURI = null;
+        const bgColor = detectContainerBackgroundColor(canvas);
+        if (bgColor && typeof document !== 'undefined' && canvas.width > 0 && canvas.height > 0) {
+          try {
+            const tmp = document.createElement('canvas');
+            tmp.width = canvas.width;
+            tmp.height = canvas.height;
+            const ctx = tmp.getContext('2d');
+            if (ctx) {
+              ctx.fillStyle = bgColor;
+              ctx.fillRect(0, 0, tmp.width, tmp.height);
+              ctx.drawImage(canvas, 0, 0);
+              dataURI = tmp.toDataURL('image/png');
+            }
+          } catch (_) {}
+        }
+        if (!dataURI) dataURI = canvas.toDataURL('image/png');
         if (!dataURI || !dataURI.startsWith('data:image/')) return;
         const filename = `${platform}_chart_${turnIdx + 1}_${cIdx + 1}.png`;
         out.push({
@@ -420,18 +462,27 @@
     svgs.forEach((svg) => {
       try {
         const rect = typeof svg.getBoundingClientRect === 'function' ? svg.getBoundingClientRect() : null;
-        const svgWidth = Math.max(80, Math.round(Number(svg.getAttribute?.('width')) || (rect ? rect.width : 0) || 480));
-        const svgHeight = Math.max(60, Math.round(Number(svg.getAttribute?.('height')) || (rect ? rect.height : 0) || 320));
+        const svgWidth = Math.max(80, Math.round((rect && rect.width > 0 ? rect.width : 0) || Number(svg.getAttribute?.('width')) || 480));
+        const svgHeight = Math.max(60, Math.round((rect && rect.height > 0 ? rect.height : 0) || Number(svg.getAttribute?.('height')) || 320));
+        const svgBgColor = detectContainerBackgroundColor(svg) || '#ffffff';
         let targetSvg = svg;
         if (typeof svg.cloneNode === 'function' && typeof getComputedStyle === 'function' && svg.querySelectorAll) {
           const cloned = svg.cloneNode(true);
+          if (typeof cloned.setAttribute === 'function') {
+            cloned.setAttribute('width', String(svgWidth));
+            cloned.setAttribute('height', String(svgHeight));
+            if (!cloned.getAttribute?.('viewBox')) {
+              cloned.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
+            }
+          }
           const origNodes = [svg, ...Array.from(svg.querySelectorAll('*'))];
           const cloneNodes = [cloned, ...Array.from(cloned.querySelectorAll('*'))];
           const styleProps = [
-            'color', 'fill', 'stroke', 'stroke-width', 'stroke-dasharray',
+            'color', 'fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-dasharray',
             'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity',
             'stroke-opacity', 'stop-color', 'stop-opacity', 'font-family',
-            'font-size', 'font-weight', 'text-anchor', 'visibility', 'display'
+            'font-size', 'font-weight', 'text-anchor', 'dominant-baseline',
+            'visibility', 'display'
           ];
           const stylePropSet = new Set(styleProps);
           for (let k = 0; k < origNodes.length && k < cloneNodes.length; k++) {
@@ -496,6 +547,7 @@
           rawSvg,
           svgWidth,
           svgHeight,
+          svgBgColor,
           availability: 'referenced'
         });
       } catch (_) {}
