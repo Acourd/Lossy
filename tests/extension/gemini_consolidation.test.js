@@ -351,54 +351,36 @@ test('multi_platform_content rejects growing streaming response from Chat A afte
   const resA = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'aaaaaaaaaaaa' });
   assert.equal(resA.success, true);
 
-  // 2. Burst of 50 streaming mutations is throttled (leading + single trailing, not 50)
+  // 2. Burst of 50 streaming mutations is debounced (0 synchronous calls, 1 trailing baseline)
   const callsBeforeBurst = extractCalls;
   assert.equal(typeof observerCallback, 'function');
   for (let i = 0; i < 50; i++) observerCallback();
-  assert.ok((extractCalls - callsBeforeBurst) <= 1, 'Streaming mutations must not trigger synchronous DOM extraction storm');
+  assert.equal(extractCalls - callsBeforeBurst, 0, 'Streaming mutations must not trigger synchronous DOM extraction storm');
   await new Promise(r => setTimeout(r, 300));
-  assert.ok((extractCalls - callsBeforeBurst) <= 2, 'Throttled observer should run at most leading + trailing extraction');
+  assert.equal(extractCalls - callsBeforeBurst, 1, 'Debounced observer should run a single trailing extraction');
 
-  // 3. URL navigates to Chat B while old DOM of Chat A keeps streaming and grows >10x longer -> MUST reject as STALE_DOM
+  // 3. Mixed DOM (fresh user prompt of B + growing streaming assistant response from A) -> MUST reject fail-closed as STALE_DOM
   historyObj.pushState({}, '', 'https://gemini.google.com/app/bbbbbbbbbbbb');
   turns = [
-    { role: 'user', text: 'Analiza el reporte financiero de A' },
+    { role: 'user', text: 'Pregunta completamente nueva del chat B sobre arquitectura' },
     {
       role: 'assistant',
       text: 'Análisis privado de A: ingresos trimestrales confidenciales crecieron 18% interanual con margen operativo estable y proyecciones reservadas para el próximo semestre fiscal.'
     }
   ];
-  const resStaleStreaming = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'bbbbbbbbbbbb' });
-  assert.equal(resStaleStreaming.success, false, 'Growing streaming response from Chat A must be rejected under Chat B URL');
-  assert.match(resStaleStreaming.error, /STALE_DOM/);
+  const resMixedDom = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'bbbbbbbbbbbb' });
+  assert.equal(resMixedDom.success, false, 'Mixed DOM with fresh B prompt and growing A response must be rejected under B URL');
+  assert.match(resMixedDom.error, /STALE_DOM/);
 
-  // 4. Reverse order (DOM swaps to Chat B FIRST, THEN URL changes A->B and observer fires) -> MUST NOT poison A with B's DOM
+  // 4. Observer fires BETWEEN DOM swap to C and URL change to C (while URL still says B) -> trailing debounce cancelled on route change, so C is NOT poisoned under B
   turns = [
     { role: 'user', text: 'Dame una guía de SQLite WAL' },
     { role: 'assistant', text: 'El modo Write-Ahead Logging (WAL) en SQLite permite lecturas concurrentes sin bloquear escrituras.' }
   ];
+  observerCallback(); // fires BEFORE URL changes (DOM is already C, URL still B)
   currentHref = 'https://gemini.google.com/app/cccccccccccc';
-  observerCallback(); // detects route change AFTER DOM already contains C
-  const resDomFirst = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'cccccccccccc' });
-  assert.equal(resDomFirst.success, true, 'DOM-first swap followed by observer route detection must not block fresh chat C');
-  assert.match(resDomFirst.data.messages[1].text, /Write-Ahead Logging/);
-
-  // 5. Short generic intro in Chat C followed by brand-new Chat D with distinct user prompt and long fresh answer -> MUST ACCEPT
-  turns = [
-    { role: 'user', text: 'Saluda brevemente' },
-    { role: 'assistant', text: 'Claro, aquí tienes:' }
-  ];
-  assert.equal((await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'cccccccccccc' })).success, true);
-
-  historyObj.pushState({}, '', 'https://gemini.google.com/app/dddddddddddd');
-  turns = [
-    { role: 'user', text: 'Explica índices parciales en PostgreSQL' },
-    {
-      role: 'assistant',
-      text: 'Claro, aquí tienes:\n\nUn índice parcial en PostgreSQL se construye con una cláusula WHERE para indexar únicamente el subconjunto de filas consultadas con frecuencia, reduciendo espacio en disco y coste de escritura.'
-    }
-  ];
-  const resShortIntroFresh = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'dddddddddddd' });
-  assert.equal(resShortIntroFresh.success, true, 'Fresh chat D with distinct prompt and long answer sharing a short generic intro must be accepted');
-  assert.match(resShortIntroFresh.data.messages[1].text, /PostgreSQL/);
+  observerCallback(); // fires AFTER URL changes -> cancels pending timer via bumpNavigation
+  const resObserverBetween = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'cccccccccccc' });
+  assert.equal(resObserverBetween.success, true, 'Observer firing between DOM swap and URL change must not record C under B');
+  assert.match(resObserverBetween.data.messages[1].text, /Write-Ahead Logging/);
 });

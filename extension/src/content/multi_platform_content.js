@@ -28,7 +28,6 @@
   let pendingNavTransition = false;
   let domObserverInitialized = false;
   let baselineTimer = null;
-  let lastBaselineAt = 0;
   const foreignSignaturesByConv = new Map(); // convId -> Set<string>
   const foreignTurnsByConv = new Map();      // convId -> Set<string>
 
@@ -179,7 +178,7 @@
       if (idx === -1) return { r: '', b: String(entry || '').trim(), a: [] };
       return { r: entry.slice(0, idx).toLowerCase(), b: entry.slice(idx + 1).trim(), a: [] };
     };
-    const classifyTurnAgainst = (curParsed, prevSet, allowShortIntroExpansion = false) => {
+    const classifyTurnAgainst = (curParsed, prevSet) => {
       let textMatch = false;
       let attMatch = false;
       if (!curParsed.b && curParsed.a.length === 0) return { textMatch, attMatch };
@@ -191,18 +190,10 @@
           attMatch = true;
         }
         if (!textMatch && curParsed.b && prevParsed.b) {
-          if (curParsed.b === prevParsed.b) {
+          if (curParsed.b === prevParsed.b ||
+              (curParsed.b.length >= 10 && prevParsed.b.length >= 10 &&
+               (prevParsed.b.includes(curParsed.b) || curParsed.b.includes(prevParsed.b)))) {
             textMatch = true;
-          } else if (curParsed.b.length >= 10 && prevParsed.b.length >= 10 &&
-              (prevParsed.b.includes(curParsed.b) || curParsed.b.includes(prevParsed.b))) {
-            const isShortIntroExpansion = allowShortIntroExpansion &&
-              curParsed.r !== 'user' &&
-              prevParsed.b.length <= 24 &&
-              curParsed.b.length >= 80 &&
-              curParsed.b.length >= prevParsed.b.length * 3;
-            if (!isShortIntroExpansion) {
-              textMatch = true;
-            }
           }
         }
         if (textMatch && attMatch) break;
@@ -220,10 +211,7 @@
     for (const [cid, tSet] of foreignTurnsByConv.entries()) {
       if (targetConvId && cid === targetConvId) continue;
       if (!tSet || tSet.size === 0) continue;
-      const userTurns = parsedTurns.filter(pt => pt.r === 'user' && (pt.b.length > 0 || pt.a.length > 0));
-      const userMatches = userTurns.map(pt => classifyTurnAgainst(pt, tSet, false));
-      const hasFreshUserOnly = userTurns.length > 0 && userMatches.every(m => !m.textMatch && !m.attMatch);
-      const matches = parsedTurns.map(pt => classifyTurnAgainst(pt, tSet, hasFreshUserOnly));
+      const matches = parsedTurns.map(pt => classifyTurnAgainst(pt, tSet));
       if (!matches.some(m => m.textMatch || m.attMatch)) continue;
       const hasStaleAiContent = parsedTurns.some((pt, i) => {
         if (pt.r === 'user') return false;
@@ -329,17 +317,10 @@
       }
     }
     const scheduleDomBaseline = () => {
-      const now = Date.now();
-      if (now - lastBaselineAt >= 250) {
-        lastBaselineAt = now;
-        recordCurrentDomBaseline();
-        return;
-      }
       if (baselineTimer) return;
       baselineTimer = setTimeout(() => {
         baselineTimer = null;
         if (checkRouteChanged()) return;
-        lastBaselineAt = Date.now();
         recordCurrentDomBaseline();
       }, 250);
     };
