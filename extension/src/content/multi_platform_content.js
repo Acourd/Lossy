@@ -147,7 +147,23 @@
     const scoped = document.querySelector('main [data-conversation-id], [role="main"] [data-conversation-id]');
     const el = scoped || document.querySelector('[data-conversation-id]');
     const val = el?.getAttribute?.('data-conversation-id');
-    return val ? String(val).trim() : null;
+    if (val && String(val).trim()) return String(val).trim();
+    const adapter = getAdapter();
+    if (adapter && typeof adapter.detectPlatform === 'function') {
+      const activeLink = document.querySelector(
+        'a[aria-current="page"][href], [aria-selected="true"] a[href], a.selected[href], .selected a[href]'
+      );
+      const href = activeLink?.getAttribute?.('href') || activeLink?.href || '';
+      if (href) {
+        try {
+          const base = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'https://gemini.google.com';
+          const resolved = new URL(href, base).href;
+          const info = adapter.detectPlatform(resolved);
+          if (info?.conversationId) return info.conversationId;
+        } catch (_) {}
+      }
+    }
+    return null;
   }
 
   function matchesAnyForeignDom(targetConvId, sig, turns, opts = {}) {
@@ -246,21 +262,31 @@
   }
 
   function bumpNavigation(preNavSnap = null) {
-    const prevCid = preNavSnap?.convId || lastObservedUrlConvId || lastDomState?.convId || '__unknown__';
-    if (preNavSnap && preNavSnap.signature) {
-      recordForeignDom(prevCid, preNavSnap);
-      if (preNavSnap.convId) lastDomState = preNavSnap;
-    } else if (lastObservedHref && (typeof window === 'undefined' || (window.location?.href || '') === lastObservedHref)) {
-      const fallbackSnap = extractSnapshotForHref(lastObservedHref);
-      if (fallbackSnap && fallbackSnap.signature) {
-        recordForeignDom(prevCid, fallbackSnap);
-        lastDomState = fallbackSnap;
+    const nextHref = (typeof window !== 'undefined' && window.location) ? (window.location.href || '') : '';
+    const nextInfo = getAdapter()?.detectPlatform?.(nextHref);
+    const nextConvId = nextInfo?.conversationId || null;
+    const prevUrlInfo = lastObservedHref ? getAdapter()?.detectPlatform?.(lastObservedHref) : null;
+    const prevConvId = preNavSnap?.convId || prevUrlInfo?.conversationId || lastObservedUrlConvId || null;
+
+    // Only record foreign DOM when navigating away from an identified conversation to a different route.
+    // Promoting a root/new-chat URL (/app -> /app/<newId>) must NOT record the new chat's own DOM as foreign.
+    if (prevConvId && prevConvId !== nextConvId) {
+      if (preNavSnap && preNavSnap.signature && preNavSnap.convId === prevConvId) {
+        recordForeignDom(prevConvId, preNavSnap);
+        lastDomState = preNavSnap;
+      } else if (lastObservedHref && nextHref === lastObservedHref) {
+        const fallbackSnap = extractSnapshotForHref(lastObservedHref);
+        if (fallbackSnap && fallbackSnap.signature && fallbackSnap.convId === prevConvId) {
+          recordForeignDom(prevConvId, fallbackSnap);
+          lastDomState = fallbackSnap;
+        }
+      } else if (lastDomState && lastDomState.convId === prevConvId && lastDomState.signature) {
+        recordForeignDom(prevConvId, lastDomState);
       }
-    } else if (lastDomState && lastDomState.convId === prevCid && lastDomState.signature) {
-      recordForeignDom(prevCid, lastDomState);
     }
+
     navGeneration++;
-    pendingNavTransition = true;
+    pendingNavTransition = Boolean(prevConvId && prevConvId !== nextConvId);
     if (baselineTimer) {
       clearTimeout(baselineTimer);
       baselineTimer = null;
@@ -269,9 +295,8 @@
       try { activeAbortController.abort(); } catch (_) {}
     }
     if (typeof window !== 'undefined' && window.location) {
-      lastObservedHref = window.location.href || '';
-      const nextInfo = getAdapter()?.detectPlatform?.(lastObservedHref);
-      lastObservedUrlConvId = nextInfo?.conversationId || null;
+      lastObservedHref = nextHref;
+      lastObservedUrlConvId = nextConvId;
     }
   }
 
@@ -303,13 +328,15 @@
               const preSnap = prevHref === lastObservedHref
                 ? extractSnapshotForHref(prevHref)
                 : null;
-              const prevCid = preSnap?.convId || lastObservedUrlConvId || lastDomState?.convId || '__unknown__';
-              if (preSnap && preSnap.signature) {
+              const prevCid = preSnap?.convId || lastObservedUrlConvId || null;
+              const res = orig(...args);
+              const nextHref = window.location?.href || '';
+              const nextCid = getAdapter()?.detectPlatform?.(nextHref)?.conversationId || null;
+              if (preSnap && preSnap.signature && prevCid && prevCid !== nextCid) {
                 recordForeignDom(prevCid, preSnap);
                 lastDomState = { ...preSnap, convId: prevCid };
               }
-              const res = orig(...args);
-              checkRouteChanged(preSnap ? { ...preSnap, convId: prevCid } : null);
+              checkRouteChanged(preSnap && prevCid ? { ...preSnap, convId: prevCid } : null);
               return res;
             };
           } catch (_) {}
@@ -557,8 +584,8 @@
             const needsPostNavRenderWait = () => pendingNavTransition && !sig;
 
             if (isStaleFromOtherConv(false) || needsPostNavRenderWait()) {
-              for (let waitStep = 0; waitStep < 8; waitStep++) {
-                await new Promise(r => setTimeout(r, 80));
+              for (let waitStep = 0; waitStep < 12; waitStep++) {
+                await new Promise(r => setTimeout(r, 100));
                 if (controller?.signal?.aborted || checkRouteChanged() || navGeneration !== startNavGen || (window.location?.href || '') !== startHref) {
                   sendResponse({ success: false, error: 'NAVIGATION_ABORT: La conversación cambió durante la espera de convergencia DOM.' });
                   return;

@@ -384,3 +384,104 @@ test('multi_platform_content rejects growing streaming response from Chat A afte
   assert.equal(resObserverBetween.success, true, 'Observer firing between DOM swap and URL change must not record C under B');
   assert.match(resObserverBetween.data.messages[1].text, /Write-Ahead Logging/);
 });
+
+test('Gemini new-chat promotion (/app -> /app/<id>) never poisons foreign DOM and active sidebar link acts as positive DOM identity signal', async () => {
+  const listeners = [];
+  let currentHref = 'https://gemini.google.com/app/oldchat1111';
+  let activeSidebarHref = '/app/oldchat1111';
+  let turns = [
+    { role: 'user', text: 'Chat viejo A' },
+    { role: 'assistant', text: 'Respuesta vieja A' }
+  ];
+
+  const adapter = {
+    detectPlatform: MultiPlatform.detectPlatform,
+    extractClaudeDom(_doc, u) { return this.extractGeminiDom(_doc, u); },
+    extractGeminiDom(_doc, u) {
+      const info = MultiPlatform.detectPlatform(u);
+      const cid = info?.conversationId || 'dom_tmp';
+      return {
+        canonicalId: `conv_gemini_${cid}`,
+        title: 'Comparativa de Rendimiento Gemini Advanced',
+        source: { platform: 'gemini', conversationId: cid, url: u },
+        messages: turns.map((t, i) => ({
+          id: `m_${i}`,
+          role: t.role,
+          isConversational: true,
+          text: t.text,
+          content: { text: t.text },
+          attachments: []
+        })),
+        attachments: []
+      };
+    }
+  };
+
+  const historyObj = {
+    pushState(_s, _t, nextUrl) { currentHref = nextUrl; },
+    replaceState(_s, _t, nextUrl) { currentHref = nextUrl; }
+  };
+
+  const sandbox = {
+    window: {
+      location: {
+        get href() { return currentHref; },
+        origin: 'https://gemini.google.com'
+      },
+      addEventListener() {}
+    },
+    history: historyObj,
+    document: {
+      querySelector(sel) {
+        if (sel.includes('aria-current="page"') && activeSidebarHref) {
+          return { getAttribute: (k) => (k === 'href' ? activeSidebarHref : null) };
+        }
+        return null;
+      },
+      body: {}
+    },
+    chrome: {
+      runtime: {
+        id: 'test-ext',
+        onMessage: { addListener(fn) { listeners.push(fn); } }
+      }
+    },
+    globalThis: null,
+    Lossy: { MultiPlatform: adapter },
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    URL
+  };
+  sandbox.globalThis = sandbox;
+  const code = fs.readFileSync(path.join(root, 'extension/src/content/multi_platform_content.js'), 'utf8');
+  vm.runInNewContext(code, sandbox);
+
+  const callMsg = msg => new Promise(resolve => {
+    listeners[0](msg, { id: 'test-ext' }, resolve);
+  });
+
+  // 1. Visit old chat A, then click "New chat" -> /app
+  assert.equal((await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'oldchat1111' })).success, true);
+  historyObj.pushState({}, '', 'https://gemini.google.com/app');
+  activeSidebarHref = null;
+
+  // 2. User starts a new conversation on /app; DOM renders its messages BEFORE Gemini calls replaceState to /app/newchat2222
+  turns = [
+    { role: 'user', text: 'Haz una comparativa de rendimiento de Gemini Advanced' },
+    { role: 'assistant', text: 'Aquí tienes la comparativa detallada de rendimiento de Gemini Advanced.' }
+  ];
+  historyObj.replaceState({}, '', 'https://gemini.google.com/app/newchat2222');
+  activeSidebarHref = '/app/newchat2222';
+
+  // 3. Capturing the newly promoted conversation MUST succeed (never self-poisoning under __unknown__ or oldchat1111)
+  const resPromoted = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'newchat2222' });
+  assert.equal(resPromoted.success, true, 'New chat promoted from /app to /app/<id> must not fail with SOURCE_IDENTITY_STALE_DOM');
+  assert.equal(resPromoted.data.source.conversationId, 'newchat2222');
+
+  // 4. Positive DOM mismatch: if sidebar still points to oldchat1111 while URL is newchat2222 -> MUST reject as STALE_DOM
+  activeSidebarHref = '/app/oldchat1111';
+  const resSidebarMismatch = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'newchat2222' });
+  assert.equal(resSidebarMismatch.success, false, 'Mismatched active sidebar link must reject capture as STALE_DOM');
+  assert.match(resSidebarMismatch.error, /STALE_DOM/);
+});
