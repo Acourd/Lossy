@@ -16,18 +16,27 @@
   'use strict';
 
   function detectPlatform(url) {
-    const raw = String(url || '');
+    const raw = String(url || '').trim();
     if (!raw) return null;
-    if (/^https?:\/\/(?:chatgpt\.com|chat\.openai\.com)(?:\/|$)/i.test(raw)) {
-      const m = raw.match(/\/c\/([a-zA-Z0-9_-]+)/);
+    let parsed;
+    try {
+      parsed = new URL(raw);
+    } catch (_) {
+      return null;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname || '';
+    if (host === 'chatgpt.com' || host === 'chat.openai.com') {
+      const m = pathname.match(/\/c\/([a-zA-Z0-9_-]+)(?:\/|$)/);
       return { platform: 'chatgpt', label: 'ChatGPT', conversationId: m ? m[1] : null };
     }
-    if (/^https?:\/\/claude\.ai(?:\/|$)/i.test(raw)) {
-      const m = raw.match(/\/chat\/([a-zA-Z0-9_-]+)/);
+    if (host === 'claude.ai') {
+      const m = pathname.match(/\/chat\/([a-zA-Z0-9_-]+)(?:\/|$)/);
       return { platform: 'claude', label: 'Claude', conversationId: m ? m[1] : null };
     }
-    if (/^https?:\/\/gemini\.google\.com(?:\/|$)/i.test(raw)) {
-      const m = raw.match(/\/(?:app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)/);
+    if (host === 'gemini.google.com') {
+      const m = pathname.match(/\/(?:app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)(?:\/|$)/);
       return { platform: 'gemini', label: 'Gemini', conversationId: m ? m[1] : null };
     }
     return null;
@@ -47,7 +56,7 @@
       return true;
     }
     const cls = typeof node.className === 'string' ? node.className : '';
-    if (/(?:^|\s)(?:cdk-visually-hidden|sr-only|visually-hidden|thoughts-container|thoughts-header|thinking-container|thinking-panel|thought-summary|search-chip|grounding-attributions|response-container-footer|query-header|avatar-container|code-block-decoration|table-footer|export-sheets-button|katex-mathml)(?:\s|$)/i.test(cls)) {
+    if (/(?:^|\s)(?:cdk-visually-hidden|sr-only|visually-hidden|thoughts-container|thoughts-header|thinking-container|thinking-panel|thought-summary|search-chip|grounding-attributions|response-container-footer|query-header|avatar-container|code-block-decoration|table-footer|export-sheets-button)(?:\s|$)/i.test(cls)) {
       return true;
     }
     const ariaHidden = node.getAttribute ? node.getAttribute('aria-hidden') : null;
@@ -146,6 +155,15 @@
     if (dataMath && String(dataMath).trim()) {
       const expr = String(dataMath).trim();
       const isBlock = /\bmath-block\b/i.test(clsStr) || tag === 'div';
+      return isBlock ? `\n\n$$\n${expr}\n$$\n\n` : `$${expr}$`;
+    }
+    if (/(?:^|\s)katex(?:\s|$)/i.test(clsStr)) {
+      const ann = node.querySelector ? node.querySelector('annotation') : null;
+      const mathml = node.querySelector ? node.querySelector('.katex-mathml') : null;
+      const htmlEl = node.querySelector ? node.querySelector('.katex-html') : null;
+      const expr = String(ann?.textContent || mathml?.textContent || htmlEl?.textContent || node.textContent || '').trim();
+      if (!expr) return '';
+      const isBlock = Boolean(node.closest && node.closest('.katex-display, .math-block'));
       return isBlock ? `\n\n$$\n${expr}\n$$\n\n` : `$${expr}$`;
     }
     if (tag === 'img') return '';
@@ -270,7 +288,7 @@
 
   function extractCodeBlocks(text) {
     const blocks = [];
-    const re = /(?:^|\n)(`{3,})([a-zA-Z0-9_\-+.]*)\n([\s\S]*?)\n\1(?=\n|$)/g;
+    const re = /(?:^|\n)(`{3,})([a-zA-Z0-9_\-+#.]*)\n([\s\S]*?)\n\1(?=\n|$)/g;
     let m;
     while ((m = re.exec(text)) !== null) {
       blocks.push({ language: m[2] || 'plaintext', code: m[3] });

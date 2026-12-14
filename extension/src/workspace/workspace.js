@@ -1208,8 +1208,14 @@
         urls: ['https://gemini.google.com/*'],
         matchTab: (t, id) => {
           if (!t.url) return false;
-          const m = String(t.url).match(/\/(?:app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)/);
-          return Boolean(m && m[1] === id);
+          try {
+            const parsed = new URL(String(t.url));
+            if (parsed.hostname.toLowerCase() !== 'gemini.google.com') return false;
+            const m = parsed.pathname.match(/\/(?:app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)(?:\/|$)/);
+            return Boolean(m && m[1] === id);
+          } catch (_) {
+            return false;
+          }
         },
         allowStructuredFallback: false
       };
@@ -1260,9 +1266,14 @@
         err.nonRetryable = true;
         throw err;
       }
-      const urlConvMatch = parsed.pathname.match(/\/(?:c|chat|app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)/);
-      if (urlConvMatch && urlConvMatch[1] && expectedConvId && urlConvMatch[1] !== expectedConvId) {
-        const err = new Error(`SOURCE_IDENTITY_MISMATCH: ID de conversación en URL (${urlConvMatch[1]}) != ${expectedConvId}.`);
+      const pathRegex = expectedPlatform === 'claude'
+        ? /\/chat\/([a-zA-Z0-9_-]+)(?:\/|$)/
+        : (expectedPlatform === 'gemini'
+          ? /\/(?:app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)(?:\/|$)/
+          : /\/c\/([a-zA-Z0-9_-]+)(?:\/|$)/);
+      const urlConvMatch = parsed.pathname.match(pathRegex);
+      if (expectedConvId && (!urlConvMatch || !urlConvMatch[1] || urlConvMatch[1] !== expectedConvId)) {
+        const err = new Error(`SOURCE_IDENTITY_MISMATCH: ID de conversación en URL (${urlConvMatch?.[1] || 'ausente'}) != ${expectedConvId}.`);
         err.code = 'SOURCE_IDENTITY_MISMATCH';
         err.nonRetryable = true;
         throw err;

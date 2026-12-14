@@ -28,9 +28,7 @@
     {
       "matches": [
         "https://chatgpt.com/*",
-        "https://chat.openai.com/*",
-        "https://claude.ai/*",
-        "https://gemini.google.com/*"
+        "https://chat.openai.com/*"
       ],
       "js": [
         "src/core/canonical/canonical_schema.js",
@@ -88,9 +86,7 @@
       ],
       "matches": [
         "https://chatgpt.com/*",
-        "https://chat.openai.com/*",
-        "https://claude.ai/*",
-        "https://gemini.google.com/*"
+        "https://chat.openai.com/*"
       ]
     }
   ]
