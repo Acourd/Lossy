@@ -479,9 +479,16 @@ test('Gemini new-chat promotion (/app -> /app/<id>) never poisons foreign DOM an
   assert.equal(resPromoted.success, true, 'New chat promoted from /app to /app/<id> must not fail with SOURCE_IDENTITY_STALE_DOM');
   assert.equal(resPromoted.data.source.conversationId, 'newchat2222');
 
-  // 4. Positive DOM mismatch: if sidebar still points to oldchat1111 while URL is newchat2222 -> MUST reject as STALE_DOM
+  // 4. Sidebar mismatch: if sidebar still points to oldchat1111 while URL is newchat2222 -> MUST reject as STALE_DOM
   activeSidebarHref = '/app/oldchat1111';
   const resSidebarMismatch = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'newchat2222' });
   assert.equal(resSidebarMismatch.success, false, 'Mismatched active sidebar link must reject capture as STALE_DOM');
   assert.match(resSidebarMismatch.error, /STALE_DOM/);
+
+  // 5. Leading sidebar link (already points to chat3333 while panel still shows turns from newchat2222) -> MUST NOT bypass foreign-turn check
+  historyObj.pushState({}, '', 'https://gemini.google.com/app/chat3333');
+  activeSidebarHref = '/app/chat3333';
+  const resLeadingSidebar = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'chat3333' });
+  assert.equal(resLeadingSidebar.success, false, 'Leading sidebar link matching target must not authorize stale turns from previous chat');
+  assert.match(resLeadingSidebar.error, /STALE_DOM/);
 });

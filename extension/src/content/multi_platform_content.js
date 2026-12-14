@@ -147,23 +147,25 @@
     const scoped = document.querySelector('main [data-conversation-id], [role="main"] [data-conversation-id]');
     const el = scoped || document.querySelector('[data-conversation-id]');
     const val = el?.getAttribute?.('data-conversation-id');
-    if (val && String(val).trim()) return String(val).trim();
+    return val ? String(val).trim() : null;
+  }
+
+  function detectSidebarActiveConversationId() {
+    if (typeof document === 'undefined' || !document.querySelector) return null;
     const adapter = getAdapter();
-    if (adapter && typeof adapter.detectPlatform === 'function') {
-      const activeLink = document.querySelector(
-        'a[aria-current="page"][href], [aria-selected="true"] a[href], a.selected[href], .selected a[href]'
-      );
-      const href = activeLink?.getAttribute?.('href') || activeLink?.href || '';
-      if (href) {
-        try {
-          const base = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'https://gemini.google.com';
-          const resolved = new URL(href, base).href;
-          const info = adapter.detectPlatform(resolved);
-          if (info?.conversationId) return info.conversationId;
-        } catch (_) {}
-      }
+    if (!adapter || typeof adapter.detectPlatform !== 'function') return null;
+    const activeLink = document.querySelector(
+      'a[aria-current="page"][href], [aria-selected="true"] a[href], a.selected[href], .selected a[href]'
+    );
+    const href = activeLink?.getAttribute?.('href') || activeLink?.href || '';
+    if (!href) return null;
+    try {
+      const base = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'https://gemini.google.com';
+      const resolved = new URL(href, base).href;
+      return adapter.detectPlatform(resolved)?.conversationId || null;
+    } catch (_) {
+      return null;
     }
-    return null;
   }
 
   function matchesAnyForeignDom(targetConvId, sig, turns, opts = {}) {
@@ -571,7 +573,9 @@
             let sig = turns.join('\n---\n');
             const domDeclMismatch = () => {
               const domCid = detectDomDeclaredConversationId();
-              return Boolean(domCid && startConvId && domCid !== startConvId);
+              if (domCid && startConvId && domCid !== startConvId) return true;
+              const sidebarCid = detectSidebarActiveConversationId();
+              return Boolean(sidebarCid && startConvId && sidebarCid !== startConvId);
             };
             const isStaleFromOtherConv = (ignoreUnhydratedRemote = false) => {
               if (domDeclMismatch()) return true;
