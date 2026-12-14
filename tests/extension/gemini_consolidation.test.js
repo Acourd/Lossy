@@ -385,10 +385,11 @@ test('multi_platform_content rejects growing streaming response from Chat A afte
   assert.match(resObserverBetween.data.messages[1].text, /Write-Ahead Logging/);
 });
 
-test('Gemini new-chat promotion (/app -> /app/<id>) never poisons foreign DOM and active sidebar link acts as positive DOM identity signal', async () => {
+test('Gemini new-chat promotion (/app -> /app/<id>) and sidebar [data-conversation-id] / c_ prefix never trigger false STALE_DOM', async () => {
   const listeners = [];
   let currentHref = 'https://gemini.google.com/app/oldchat1111';
-  let activeSidebarHref = '/app/oldchat1111';
+  let mainDeclaredId = 'c_oldchat1111';
+  let sidebarTopId = 'c_unrelated_sidebar_top_9999';
   let turns = [
     { role: 'user', text: 'Chat viejo A' },
     { role: 'assistant', text: 'Respuesta vieja A' }
@@ -433,8 +434,17 @@ test('Gemini new-chat promotion (/app -> /app/<id>) never poisons foreign DOM an
     history: historyObj,
     document: {
       querySelector(sel) {
-        if (sel.includes('aria-current="page"') && activeSidebarHref) {
-          return { getAttribute: (k) => (k === 'href' ? activeSidebarHref : null) };
+        if (sel.includes('main [data-conversation-id]') && mainDeclaredId) {
+          return {
+            getAttribute: (k) => (k === 'data-conversation-id' ? mainDeclaredId : null),
+            closest: () => null
+          };
+        }
+        if (sel === '[data-conversation-id]' && sidebarTopId) {
+          return {
+            getAttribute: (k) => (k === 'data-conversation-id' ? sidebarTopId : null),
+            closest: (s) => (s.includes('bard-sidenav') ? {} : null)
+          };
         }
         return null;
       },
@@ -461,34 +471,25 @@ test('Gemini new-chat promotion (/app -> /app/<id>) never poisons foreign DOM an
     listeners[0](msg, { id: 'test-ext' }, resolve);
   });
 
-  // 1. Visit old chat A, then click "New chat" -> /app
+  // 1. Capture chat A with Gemini c_ prefix in main [data-conversation-id]
   assert.equal((await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'oldchat1111' })).success, true);
-  historyObj.pushState({}, '', 'https://gemini.google.com/app');
-  activeSidebarHref = null;
 
-  // 2. User starts a new conversation on /app; DOM renders its messages BEFORE Gemini calls replaceState to /app/newchat2222
+  // 2. Navigate to /app and promote to /app/newchat2222 while main has NO data-conversation-id and sidebar top item has c_unrelated_sidebar_top_9999
+  historyObj.pushState({}, '', 'https://gemini.google.com/app');
+  mainDeclaredId = null;
   turns = [
     { role: 'user', text: 'Haz una comparativa de rendimiento de Gemini Advanced' },
     { role: 'assistant', text: 'Aquí tienes la comparativa detallada de rendimiento de Gemini Advanced.' }
   ];
   historyObj.replaceState({}, '', 'https://gemini.google.com/app/newchat2222');
-  activeSidebarHref = '/app/newchat2222';
 
-  // 3. Capturing the newly promoted conversation MUST succeed (never self-poisoning under __unknown__ or oldchat1111)
   const resPromoted = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'newchat2222' });
-  assert.equal(resPromoted.success, true, 'New chat promoted from /app to /app/<id> must not fail with SOURCE_IDENTITY_STALE_DOM');
+  assert.equal(resPromoted.success, true, 'Sidebar [data-conversation-id] and /app promotion must not trigger false SOURCE_IDENTITY_STALE_DOM');
   assert.equal(resPromoted.data.source.conversationId, 'newchat2222');
 
-  // 4. Sidebar mismatch: if sidebar still points to oldchat1111 while URL is newchat2222 -> MUST reject as STALE_DOM
-  activeSidebarHref = '/app/oldchat1111';
-  const resSidebarMismatch = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'newchat2222' });
-  assert.equal(resSidebarMismatch.success, false, 'Mismatched active sidebar link must reject capture as STALE_DOM');
-  assert.match(resSidebarMismatch.error, /STALE_DOM/);
-
-  // 5. Leading sidebar link (already points to chat3333 while panel still shows turns from newchat2222) -> MUST NOT bypass foreign-turn check
-  historyObj.pushState({}, '', 'https://gemini.google.com/app/chat3333');
-  activeSidebarHref = '/app/chat3333';
-  const resLeadingSidebar = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'chat3333' });
-  assert.equal(resLeadingSidebar.success, false, 'Leading sidebar link matching target must not authorize stale turns from previous chat');
-  assert.match(resLeadingSidebar.error, /STALE_DOM/);
+  // 3. Real main [data-conversation-id] mismatch (c_oldchat1111 inside main while URL is newchat2222) MUST still reject
+  mainDeclaredId = 'c_oldchat1111';
+  const resMainMismatch = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'newchat2222' });
+  assert.equal(resMainMismatch.success, false, 'Mismatched main [data-conversation-id] must reject capture as STALE_DOM');
+  assert.match(resMainMismatch.error, /STALE_DOM/);
 });

@@ -142,30 +142,30 @@
     };
   }
 
-  function detectDomDeclaredConversationId() {
-    if (typeof document === 'undefined' || !document.querySelector) return null;
-    const scoped = document.querySelector('main [data-conversation-id], [role="main"] [data-conversation-id]');
-    const el = scoped || document.querySelector('[data-conversation-id]');
-    const val = el?.getAttribute?.('data-conversation-id');
-    return val ? String(val).trim() : null;
+  function normalizeDeclaredConvId(raw) {
+    return String(raw || '').trim().replace(/^c_/i, '');
   }
 
-  function detectSidebarActiveConversationId() {
+  function isSidebarNavigationNode(node) {
+    if (!node || typeof node.closest !== 'function') return false;
+    return Boolean(node.closest(
+      'nav, aside, bard-sidenav, side-navigation-content, conversations-list, [role="navigation"], [data-test-id="conversations-list"]'
+    ));
+  }
+
+  function detectDomDeclaredConversationId() {
     if (typeof document === 'undefined' || !document.querySelector) return null;
-    const adapter = getAdapter();
-    if (!adapter || typeof adapter.detectPlatform !== 'function') return null;
-    const activeLink = document.querySelector(
-      'a[aria-current="page"][href], [aria-selected="true"] a[href], a.selected[href], .selected a[href]'
-    );
-    const href = activeLink?.getAttribute?.('href') || activeLink?.href || '';
-    if (!href) return null;
-    try {
-      const base = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'https://gemini.google.com';
-      const resolved = new URL(href, base).href;
-      return adapter.detectPlatform(resolved)?.conversationId || null;
-    } catch (_) {
-      return null;
+    const scoped = document.querySelector('main [data-conversation-id], [role="main"] [data-conversation-id], chat-window [data-conversation-id]');
+    if (scoped && !isSidebarNavigationNode(scoped)) {
+      const val = scoped.getAttribute?.('data-conversation-id');
+      if (val && String(val).trim()) return normalizeDeclaredConvId(val);
     }
+    const el = document.querySelector('[data-conversation-id]');
+    if (el && !isSidebarNavigationNode(el)) {
+      const val = el.getAttribute?.('data-conversation-id');
+      if (val && String(val).trim()) return normalizeDeclaredConvId(val);
+    }
+    return null;
   }
 
   function matchesAnyForeignDom(targetConvId, sig, turns, opts = {}) {
@@ -573,9 +573,8 @@
             let sig = turns.join('\n---\n');
             const domDeclMismatch = () => {
               const domCid = detectDomDeclaredConversationId();
-              if (domCid && startConvId && domCid !== startConvId) return true;
-              const sidebarCid = detectSidebarActiveConversationId();
-              return Boolean(sidebarCid && startConvId && sidebarCid !== startConvId);
+              const normStart = normalizeDeclaredConvId(startConvId);
+              return Boolean(domCid && normStart && domCid !== normStart);
             };
             const isStaleFromOtherConv = (ignoreUnhydratedRemote = false) => {
               if (domDeclMismatch()) return true;
