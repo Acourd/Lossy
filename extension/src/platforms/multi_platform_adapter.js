@@ -325,7 +325,10 @@
       'bard-avatar, user-profile-picture, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"], model-thoughts, thought-header, sources-carousel, sources-carousel-inline, .thoughts-container, .grounding-attributions, .search-chip, .source-icon'
     )) return false;
     const rect = typeof img.getBoundingClientRect === 'function' ? img.getBoundingClientRect() : null;
-    if (rect && ((rect.width > 0 && rect.width <= 40) || (rect.height > 0 && rect.height <= 40))) return false;
+    if (rect) {
+      if (rect.width === 0 && rect.height === 0) return false;
+      if ((rect.width > 0 && rect.width <= 40) || (rect.height > 0 && rect.height <= 40)) return false;
+    }
     const w = Number(img.getAttribute?.('width')) || img.naturalWidth || img.width || 0;
     const h = Number(img.getAttribute?.('height')) || img.naturalHeight || img.height || 0;
     if ((w > 0 && w <= 40) || (h > 0 && h <= 40)) return false;
@@ -548,6 +551,59 @@
           svgWidth,
           svgHeight,
           svgBgColor,
+          _captureEl: svg,
+          availability: 'referenced'
+        });
+      } catch (_) {}
+    });
+
+    // Capture sandboxed/cross-origin chart iframes and visual chart widgets that cannot be read via DOM/SVG/Canvas
+    const capturedEls = new Set([...imgs, ...canvases, ...svgs]);
+    const visualWidgets = querySelectorAllDeep(
+      node,
+      'iframe, [class*="chart"], [data-test-id*="chart"], [class*="visualization"], [class*="graph-container"], google-chart, chart-renderer, [role="img"], [role="figure"]'
+    );
+    visualWidgets.forEach((widget, wIdx) => {
+      try {
+        if (!widget || capturedEls.has(widget)) return;
+        const tag = (widget.tagName || '').toLowerCase();
+        if (widget.closest && widget.closest('bard-avatar, user-profile-picture, .avatar-container, message-actions, response-footer, nav, [role="toolbar"], model-thoughts, sources-carousel')) return;
+        // Skip wrapper containers that already contain a captured canvas/svg/img or another selected visual widget
+        if (tag !== 'iframe') {
+          for (const prev of capturedEls) {
+            if (widget.contains && widget.contains(prev)) return;
+            if (prev.contains && prev.contains(widget)) return;
+          }
+        }
+        const rect = typeof widget.getBoundingClientRect === 'function' ? widget.getBoundingClientRect() : null;
+        if (!rect || rect.width < 150 || rect.height < 100) return;
+        if (tag === 'iframe') {
+          let hasAccessibleDomGraphic = false;
+          try {
+            if (widget.contentDocument) {
+              const innerGraphics = widget.contentDocument.querySelectorAll('svg, canvas, img');
+              for (const g of innerGraphics) {
+                if (capturedEls.has(g)) { hasAccessibleDomGraphic = true; break; }
+              }
+            }
+          } catch (_) {}
+          if (hasAccessibleDomGraphic) return;
+        }
+        capturedEls.add(widget);
+        const filename = `${platform}_chart_view_${turnIdx + 1}_${wIdx + 1}.png`;
+        out.push({
+          id: `att_${platform}_view_${turnIdx + 1}_${wIdx + 1}`,
+          assetId: `att_${platform}_view_${turnIdx + 1}_${wIdx + 1}`,
+          sourceMessageId: `msg_${platform}_${turnIdx + 1}`,
+          name: widget.getAttribute?.('aria-label') || widget.getAttribute?.('title') || filename,
+          filename,
+          mimeType: 'image/png',
+          kind: 'image',
+          sourceType: `${platform}-visual-widget`,
+          sourceURL: null,
+          url: null,
+          dataURI: null,
+          _captureEl: widget,
           availability: 'referenced'
         });
       } catch (_) {}

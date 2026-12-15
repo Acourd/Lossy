@@ -28,6 +28,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     sendResponse({ success: true });
     return false;
   }
+  if (request.action === 'CAPTURE_VISIBLE_TAB') {
+    const windowId = sender?.tab?.windowId;
+    if (typeof chrome.tabs?.captureVisibleTab !== 'function') {
+      sendResponse({ success: false, error: 'captureVisibleTab no disponible' });
+      return false;
+    }
+    try {
+      chrome.tabs.captureVisibleTab(windowId, { format: 'png' }, (dataURI) => {
+        const err = chrome.runtime?.lastError;
+        if (err || !dataURI) {
+          sendResponse({ success: false, error: err?.message || 'No se pudo capturar la pestaña visible' });
+        } else {
+          sendResponse({ success: true, dataURI });
+        }
+      });
+      return true;
+    } catch (err) {
+      sendResponse({ success: false, error: err.message || 'Error al capturar pestaña visible' });
+      return false;
+    }
+  }
   if (request.action === 'FETCH_IMAGE_DATA_URI') {
     const rawUrl = typeof request.url === 'string' ? request.url.trim() : '';
     let parsed;

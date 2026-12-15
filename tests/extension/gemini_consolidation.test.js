@@ -519,6 +519,28 @@ test('Gemini chart capture excludes 192x192 Google grounding logos (rendered <=4
     closest: () => null
   };
 
+  const hiddenZeroRectImg = {
+    nodeType: 1,
+    tagName: 'IMG',
+    className: '',
+    src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwH',
+    naturalWidth: 192,
+    naturalHeight: 192,
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({ width: 0, height: 0 }),
+    closest: () => null
+  };
+
+  const crossOriginChartIframe = {
+    nodeType: 1,
+    tagName: 'IFRAME',
+    className: '',
+    contentDocument: null,
+    getAttribute: k => (k === 'title' ? 'Gráfica interactiva Gemini' : null),
+    getBoundingClientRect: () => ({ left: 40, top: 80, width: 620, height: 340 }),
+    closest: () => null
+  };
+
   const svgAttrs = { width: '100%', 'aria-label': 'Rendimiento técnico por benchmark' };
   const darkCardParent = { tagName: 'DIV', parentElement: null };
   const chartSvg = {
@@ -568,7 +590,8 @@ test('Gemini chart capture excludes 192x192 Google grounding logos (rendered <=4
     contains: () => false,
     querySelector: () => null,
     querySelectorAll(sel) {
-      if (sel === 'img') return [googleLogoImg, renderedSmallImg];
+      if (sel === 'img') return [googleLogoImg, renderedSmallImg, hiddenZeroRectImg];
+      if (sel.includes('iframe')) return [crossOriginChartIframe];
       if (sel === '*') return [chartIframe];
       return [];
     }
@@ -585,13 +608,16 @@ test('Gemini chart capture excludes 192x192 Google grounding logos (rendered <=4
       'https://gemini.google.com/app/chart_test_1'
     );
     assert.equal(conv.messages.length, 1);
-    assert.equal(conv.messages[0].attachments.length, 1, 'Only the chart SVG should be captured; Google logo and <=40px badges must be excluded');
-    const att = conv.messages[0].attachments[0];
-    assert.equal(att.sourceType, 'gemini-dom-svg');
-    assert.equal(att.svgWidth, 640);
-    assert.equal(att.svgHeight, 320);
-    assert.equal(att.svgBgColor, 'rgb(30, 31, 32)');
-    assert.ok(att.rawSvg.includes('width="640"') && att.rawSvg.includes('height="320"') && att.rawSvg.includes('viewBox="0 0 640 320"'));
+    assert.equal(conv.messages[0].attachments.length, 2, 'SVG chart + cross-origin chart iframe should be captured; Google logo, <=40px, and 0x0 hidden images must be excluded');
+    const svgAtt = conv.messages[0].attachments.find(a => a.sourceType === 'gemini-dom-svg');
+    const iframeAtt = conv.messages[0].attachments.find(a => a.sourceType === 'gemini-visual-widget');
+    assert.ok(svgAtt && iframeAtt);
+    assert.equal(svgAtt.svgWidth, 640);
+    assert.equal(svgAtt.svgHeight, 320);
+    assert.equal(svgAtt.svgBgColor, 'rgb(30, 31, 32)');
+    assert.ok(svgAtt.rawSvg.includes('width="640"') && svgAtt.rawSvg.includes('height="320"') && svgAtt.rawSvg.includes('viewBox="0 0 640 320"'));
+    assert.equal(iframeAtt.name, 'Gráfica interactiva Gemini');
+    assert.equal(iframeAtt._captureEl, crossOriginChartIframe);
   } finally {
     if (prevGetCS === undefined) delete globalThis.getComputedStyle;
     else globalThis.getComputedStyle = prevGetCS;

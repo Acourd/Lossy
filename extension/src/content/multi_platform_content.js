@@ -459,15 +459,82 @@
     }
   }
 
+  async function captureElementRegionDataUri(el) {
+    if (!el || typeof el.getBoundingClientRect !== 'function' || typeof document === 'undefined' || typeof Image === 'undefined') {
+      return null;
+    }
+    if (typeof chrome === 'undefined' || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') {
+      return null;
+    }
+    try {
+      if (typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
+      await new Promise(r => setTimeout(r, 140));
+      const rect = el.getBoundingClientRect();
+      if (!rect || rect.width < 40 || rect.height < 40) return null;
+      const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
+      const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
+      const cropLeft = Math.max(0, rect.left);
+      const cropTop = Math.max(0, rect.top);
+      const cropRight = vw > 0 ? Math.min(vw, rect.right) : rect.right;
+      const cropBottom = vh > 0 ? Math.min(vh, rect.bottom) : rect.bottom;
+      const cropW = cropRight - cropLeft;
+      const cropH = cropBottom - cropTop;
+      if (cropW < 40 || cropH < 40) return null;
+
+      const capRes = await new Promise((resolve) => {
+        try {
+          chrome.runtime.sendMessage({ action: 'CAPTURE_VISIBLE_TAB' }, (r) => {
+            const err = chrome.runtime?.lastError;
+            resolve(err ? null : r);
+          });
+        } catch (_) {
+          resolve(null);
+        }
+      });
+      if (!capRes || !capRes.success || typeof capRes.dataURI !== 'string') return null;
+
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        const t = setTimeout(() => reject(new Error('Tab capture decode timeout')), 5000);
+        image.onload = () => { clearTimeout(t); resolve(image); };
+        image.onerror = () => { clearTimeout(t); reject(new Error('Tab capture decode error')); };
+        image.src = capRes.dataURI;
+      });
+
+      const scaleX = vw > 0 ? (img.naturalWidth / vw) : (window.devicePixelRatio || 1);
+      const scaleY = vh > 0 ? (img.naturalHeight / vh) : (window.devicePixelRatio || 1);
+      const sx = Math.max(0, Math.round(cropLeft * scaleX));
+      const sy = Math.max(0, Math.round(cropTop * scaleY));
+      const sw = Math.min(img.naturalWidth - sx, Math.max(1, Math.round(cropW * scaleX)));
+      const sh = Math.min(img.naturalHeight - sy, Math.max(1, Math.round(cropH * scaleY)));
+      if (sw < 20 || sh < 20) return null;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = sw;
+      canvas.height = sh;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      const uri = canvas.toDataURL('image/png');
+      return uri && uri.startsWith('data:image/png') ? uri : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function hydrateConversationImages(conv, signal) {
     if (!conv || !Array.isArray(conv.messages)) return conv;
     const allAtts = [];
     const pending = [];
+    const visualPending = [];
     for (const msg of conv.messages) {
       const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
       for (const att of atts) {
         allAtts.push(att);
         if (!att.dataURI && (att.sourceURL || att.rawSvg)) pending.push(att);
+        else if (!att.dataURI && att._captureEl) visualPending.push(att);
       }
     }
     let cursor = 0;
@@ -482,11 +549,14 @@
             att.dataURI = pngUri;
             att.mimeType = 'image/png';
             att.availability = 'embedded';
+          } else if (att._captureEl) {
+            visualPending.push(att);
           }
           delete att.rawSvg;
           delete att.svgWidth;
           delete att.svgHeight;
           delete att.svgBgColor;
+          if (att.dataURI) delete att._captureEl;
           continue;
         }
         const hydrated = await fetchAsDataUri(att.sourceURL, signal);
@@ -503,6 +573,36 @@
         }
       }
     }));
+
+    // Sequential region capture for sandboxed iframes / visual charts (needs viewport scroll)
+    if (visualPending.length > 0 && !signal?.aborted) {
+      const prevScrollX = typeof window !== 'undefined' ? (window.scrollX || 0) : 0;
+      const prevScrollY = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
+      for (const att of visualPending) {
+        if (signal?.aborted) break;
+        const el = att._captureEl;
+        delete att._captureEl;
+        if (!el || att.dataURI) continue;
+        const regionUri = await captureElementRegionDataUri(el);
+        if (regionUri) {
+          att.dataURI = regionUri;
+          att.mimeType = 'image/png';
+          att.availability = 'embedded';
+        }
+      }
+      try {
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+          window.scrollTo(prevScrollX, prevScrollY);
+        }
+      } catch (_) {}
+    }
+
+    // Strip any leftover non-serializable DOM references before messaging/storage
+    for (const att of allAtts) {
+      if (att && Object.prototype.hasOwnProperty.call(att, '_captureEl')) {
+        delete att._captureEl;
+      }
+    }
     conv.attachments = allAtts;
     return conv;
   }
