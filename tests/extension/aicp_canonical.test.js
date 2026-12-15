@@ -370,13 +370,13 @@ test('AICP Popup UI: conformidad nativa Chrome Refresh 2023, Zero-Emoji y Local-
   assertions++;
   assert.ok(popupHtml.includes('<svg') && popupHtml.includes('viewBox='), 'Debe incluir iconos vectoriales SVG nativos');
 
-  // 5. Invariante de paleta compartida con el workspace (oscuro y claro) en CSS
+  // 5. Invariante de paleta compartida con el workspace (Obsidian Liquid Glass oscuro y claro) en CSS
   assertions++;
-  assert.ok(popupCss.includes('--chrome-bg: #111719'), 'Debe utilizar la superficie base del archivo personal #111719');
+  assert.ok(popupCss.includes('--chrome-bg: #07080a'), 'Debe utilizar la superficie base Obsidian #07080a');
   assertions++;
-  assert.ok(popupCss.includes('--chrome-surface: #1a2427'), 'Debe utilizar la superficie de tarjeta #1a2427');
+  assert.ok(popupCss.includes('--chrome-surface: rgba(22, 24, 29, 0.72)'), 'Debe utilizar la superficie cristalizada rgba(22, 24, 29, 0.72)');
   assertions++;
-  assert.ok(/@media \(prefers-color-scheme: light\)/.test(popupCss) && popupCss.includes('--chrome-bg: #f3f3ee'), 'Debe definir la variante clara del popup');
+  assert.ok(/@media \(prefers-color-scheme: light\)/.test(popupCss) && popupCss.includes('--chrome-bg: #f5f5f7'), 'Debe definir la variante clara del popup');
   assertions++;
   assert.ok(popupCss.includes('width: 400px'), 'Debe mantener el ancho nativo del popup');
 

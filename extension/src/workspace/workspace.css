@@ -2424,3 +2424,287 @@ body.theme-light {
   .reader-turn-body .lossy-widget-cols-3,
   .reader-turn-body .lossy-widget-cols-4 { grid-template-columns: 1fr; }
 }
+
+/* ============================================================================
+   LOSSY OBSIDIAN LIQUID GLASS — Apple-inspired Sober Glass Design System
+   Shared seamlessly with Popup: pure obsidian ambient canvas, smoked translucent
+   glass panels with specular top rims, titanium primary CTAs, and crisp contrast.
+   ============================================================================ */
+:root {
+  --font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", "Inter", system-ui, sans-serif;
+  --font-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  --bg-base: #060709;
+  --bg-sidebar: rgba(17, 19, 24, 0.72);
+  --bg-surface: rgba(24, 27, 33, 0.72);
+  --bg-surface-elevated: rgba(34, 38, 46, 0.80);
+  --bg-surface-hover: rgba(42, 46, 56, 0.84);
+  --bg-surface-active: rgba(52, 58, 70, 0.88);
+  --border-color: rgba(255, 255, 255, 0.16);
+  --border-subtle: rgba(255, 255, 255, 0.085);
+
+  --text-primary: #f5f6f8;
+  --text-secondary: #a8b0bb;
+  --text-tertiary: #848d9a;
+
+  --accent-blue: #b8e4d4;
+  --accent-blue-hover: #d1f0e4;
+  --accent-green: #9be0c5;
+  --accent-amber: #ecc98e;
+  --accent-red: #ff9c94;
+  --accent-soft: rgba(184, 228, 212, 0.11);
+  --on-accent: #08090c;
+  --cta-bg: linear-gradient(180deg, #ffffff 0%, #e4e8ee 100%);
+  --cta-ink: #08090c;
+
+  --canvas-line: rgba(255, 255, 255, 0.06);
+  --card-highlight: rgba(255, 255, 255, 0.045);
+  --hero-card: rgba(24, 27, 33, 0.82);
+  --glass-blur: blur(24px) saturate(165%);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --shadow-sm: var(--glass-rim), 0 10px 30px rgba(0, 0, 0, 0.45);
+  --shadow-md: var(--glass-rim), 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+body.theme-light {
+  --bg-base: #f5f5f7;
+  --bg-sidebar: rgba(255, 255, 255, 0.78);
+  --bg-surface: rgba(255, 255, 255, 0.86);
+  --bg-surface-elevated: rgba(242, 243, 246, 0.90);
+  --bg-surface-hover: rgba(235, 237, 242, 0.95);
+  --bg-surface-active: rgba(226, 230, 237, 0.98);
+  --border-color: rgba(0, 0, 0, 0.15);
+  --border-subtle: rgba(0, 0, 0, 0.075);
+
+  --text-primary: #111317;
+  --text-secondary: #515864;
+  --text-tertiary: #6a7280;
+
+  --accent-blue: #1d6b52;
+  --accent-blue-hover: #14533f;
+  --accent-green: #1a7a56;
+  --accent-amber: #96651c;
+  --accent-red: #c23830;
+  --accent-soft: rgba(29, 107, 82, 0.09);
+  --on-accent: #ffffff;
+  --cta-bg: linear-gradient(180deg, #1d2026 0%, #0d0f12 100%);
+  --cta-ink: #ffffff;
+
+  --canvas-line: rgba(0, 0, 0, 0.06);
+  --card-highlight: rgba(255, 255, 255, 0.92);
+  --hero-card: rgba(255, 255, 255, 0.92);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-sm: var(--glass-rim), 0 6px 24px rgba(0, 0, 0, 0.06);
+  --shadow-md: var(--glass-rim), 0 22px 60px rgba(0, 0, 0, 0.12);
+}
+
+body {
+  background:
+    radial-gradient(ellipse 75% 45% at 14% -8%, rgba(255, 255, 255, 0.055), transparent 62%),
+    radial-gradient(ellipse 55% 40% at 88% 108%, rgba(184, 228, 212, 0.045), transparent 60%),
+    var(--bg-base);
+  -webkit-font-smoothing: antialiased;
+}
+
+body.theme-light {
+  background:
+    radial-gradient(ellipse 75% 45% at 14% -8%, rgba(255, 255, 255, 0.9), transparent 62%),
+    radial-gradient(ellipse 55% 40% at 88% 108%, rgba(29, 107, 82, 0.04), transparent 60%),
+    var(--bg-base);
+}
+
+/* Smoked Glass Sidebar */
+.app-sidebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0) 35%), var(--bg-sidebar);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+}
+
+.nav-item {
+  border-radius: 11px;
+  color: var(--text-secondary);
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text-primary);
+}
+
+body.theme-light .nav-item:hover {
+  background: rgba(0, 0, 0, 0.045);
+}
+
+.nav-item.active {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+body.theme-light .nav-item.active {
+  background: rgba(0, 0, 0, 0.065);
+  border-color: rgba(0, 0, 0, 0.09);
+  color: var(--text-primary);
+}
+
+.nav-item.active .nav-icon {
+  color: var(--accent-blue);
+}
+
+/* Frosted Header & Titanium Primary Buttons */
+.main-header .search-input {
+  background: var(--bg-sidebar);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--glass-rim);
+  color: var(--text-primary);
+}
+
+.main-header .search-input:focus {
+  border-color: var(--border-color);
+  background: var(--bg-surface-elevated);
+}
+
+.btn-primary {
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 6px 18px rgba(0, 0, 0, 0.32);
+  font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 24px rgba(0, 0, 0, 0.42);
+}
+
+.btn-secondary {
+  background: var(--bg-surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: var(--glass-rim);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-color);
+}
+
+/* Smoked Glass Cards & Containers */
+.library-content,
+.project-resume-card,
+.project-home-empty,
+.collection-card,
+.diag-card,
+.setting-card,
+.step-card,
+.project-editor,
+.migration-panel,
+.export-studio-entry,
+.inspector-drawer,
+.modal-dialog {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0) 45%), var(--bg-sidebar);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+}
+
+.project-resume-card:hover,
+.collection-card:hover {
+  border-color: var(--border-color);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 50%), var(--bg-surface);
+  box-shadow: var(--shadow-md);
+}
+
+/* Floating Glass Table Rows */
+.data-table td {
+  background: rgba(255, 255, 255, 0.028);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+body.theme-light .data-table td {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.data-table tr:hover td {
+  background: rgba(255, 255, 255, 0.06);
+  border-top-color: var(--border-color);
+  border-bottom-color: var(--border-color);
+}
+
+body.theme-light .data-table tr:hover td {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.data-table tr.is-selected td {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent-blue) 35%, transparent);
+}
+
+/* Cinema Obsidian Glass Full-Screen Reader & Modals */
+.modal-backdrop,
+.full-reader-overlay {
+  background: rgba(3, 4, 6, 0.74);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+body.theme-light .modal-backdrop,
+body.theme-light .full-reader-overlay {
+  background: rgba(235, 237, 242, 0.72);
+}
+
+.full-reader-window {
+  background: rgba(14, 16, 20, 0.88);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-md);
+}
+
+body.theme-light .full-reader-window {
+  background: rgba(250, 250, 252, 0.92);
+}
+
+.reader-turn-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0) 40%), var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--glass-rim);
+}
+
+.reader-turn-header {
+  background: rgba(255, 255, 255, 0.025);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* Crisp Editorial Typography Refinements */
+.library-heading h1 {
+  letter-spacing: -0.04em;
+  font-weight: 600;
+}
+
+.brand-name {
+  letter-spacing: -0.04em;
+}
+
+.badge {
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(10px);
+}
+
+.privacy-capsule {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+body.theme-light .privacy-capsule {
+  background: rgba(0, 0, 0, 0.035);
+}

@@ -356,7 +356,7 @@
 
   const PATTERNS = [
     [/^Exportación rápida (.+)$/, 'Quick $1 export'],
-    [/^Exportar (MD|PDF|DOCX|TXT|JSON|PNG)$/, 'Export $1'],
+    [/^Exportar (MD|PDF|DOCX|HTML|TXT|JSON|PNG)$/, 'Export $1'],
     [/^Texto \+ (\d+) img$/, 'Text + $1 img'],
     [/^(\d+) conversaciones guardadas ·$/, '$1 saved conversations ·'],
     [/^(\d+) mensajes capturados$/, '$1 messages captured'],

@@ -1132,7 +1132,7 @@ function initPopup() {
       btn.classList.add('quick-format-card');
       const notes={md:'Detección auto',pdf:'Seleccionar y revisar',docx:'Documento editable',html:'Archivo navegable',txt:'Texto sin formato',json:'Datos originales',png:'Vista en imagen'};
       const badges={md:'',pdf:'Gráficas',docx:'Tablas',html:'Offline',txt:'',json:'',png:''};
-      btn.innerHTML = '<span class="quick-icon-wrap" aria-hidden="true">'+meta.icon+'</span><span class="quick-format-label">'+meta.label+'</span><span class="quick-format-note">'+notes[fmt]+'</span><span class="quick-format-badge">'+(badges[fmt]||'')+'</span>';
+      btn.innerHTML = '<span class="quick-icon-wrap" aria-hidden="true">'+meta.icon+'</span><span class="quick-format-label">'+meta.label+'</span><span class="quick-format-note">'+notes[fmt]+'</span><span class="quick-format-badge" aria-hidden="true">'+(badges[fmt]||'')+'</span>';
       btn.setAttribute('aria-label','Exportar '+meta.label);
       btn.addEventListener('click', () => triggerExport(btn, () => exportWithCenter(fmt)));
       container.appendChild(btn);
