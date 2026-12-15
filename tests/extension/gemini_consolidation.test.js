@@ -685,3 +685,61 @@ test('Real Gemini DOM: excludes <gem-icon> inside .step-marker and captures .rrc
   assert.equal(conv.messages[0].attachments[0].name, 'Rendimiento técnico por benchmark (escala 0–100)');
   assert.equal(conv.messages[0].attachments[0]._captureEl, rrcCard);
 });
+
+test('Service Worker CAPTURE_VISIBLE_TAB enforces active sender tab and allowed Gemini/Claude origin (never captures inactive/bank tabs)', async () => {
+  const swCode = fs.readFileSync(path.join(root, 'extension/src/background/service_worker.js'), 'utf8');
+  let onMessageListener = null;
+  let activeTabInWindow = { id: 10, windowId: 1, active: true, url: 'https://gemini.google.com/app/abc123' };
+  let captureCalls = 0;
+
+  const sandbox = {
+    importScripts() {},
+    LinerDB: class { open() { return Promise.resolve(); } getWipeEpoch() { return 0; } _resolveBaselineIdbEpoch() { return 0; } },
+    chrome: {
+      runtime: {
+        id: 'ext-1',
+        onInstalled: { addListener() {} },
+        onMessage: { addListener(fn) { onMessageListener = fn; } },
+        getURL: p => p
+      },
+      tabs: {
+        create() {},
+        query(_q, cb) { cb([activeTabInWindow]); },
+        captureVisibleTab(_winId, _opts, cb) {
+          captureCalls++;
+          cb('data:image/png;base64,iVBORw0KGgo=');
+        }
+      }
+    },
+    URL,
+    console
+  };
+  vm.runInNewContext(swCode, sandbox);
+  assert.equal(typeof onMessageListener, 'function');
+
+  const sendCap = (sender) => new Promise(resolve => {
+    onMessageListener({ action: 'CAPTURE_VISIBLE_TAB' }, sender, resolve);
+  });
+
+  // 1. Inactive sender tab -> REJECTED
+  const rInactive = await sendCap({ id: 'ext-1', tab: { id: 10, windowId: 1, active: false, url: 'https://gemini.google.com/app/abc123' } });
+  assert.equal(rInactive.success, false);
+  assert.equal(captureCalls, 0);
+
+  // 2. Non-AI origin -> REJECTED
+  const rBank = await sendCap({ id: 'ext-1', tab: { id: 10, windowId: 1, active: true, url: 'https://bank.example.com/account' } });
+  assert.equal(rBank.success, false);
+  assert.equal(captureCalls, 0);
+
+  // 3. Active tab in window changed to another tab (id: 99, bank) -> REJECTED
+  activeTabInWindow = { id: 99, windowId: 1, active: true, url: 'https://bank.example.com/account' };
+  const rSwitched = await sendCap({ id: 'ext-1', tab: { id: 10, windowId: 1, active: true, url: 'https://gemini.google.com/app/abc123' } });
+  assert.equal(rSwitched.success, false);
+  assert.equal(captureCalls, 0);
+
+  // 4. Sender tab IS the live active Gemini tab -> ALLOWED
+  activeTabInWindow = { id: 10, windowId: 1, active: true, url: 'https://gemini.google.com/app/abc123' };
+  const rOk = await sendCap({ id: 'ext-1', tab: { id: 10, windowId: 1, active: true, url: 'https://gemini.google.com/app/abc123' } });
+  assert.equal(rOk.success, true);
+  assert.equal(captureCalls, 1);
+});

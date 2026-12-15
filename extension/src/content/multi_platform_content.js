@@ -475,9 +475,23 @@
 
   let lastVisibleCaptureAt = 0;
 
-  async function requestVisibleTabCapture() {
+  async function sleepAbortable(ms, signal) {
+    if (ms <= 0 || signal?.aborted) return;
+    await new Promise((resolve) => {
+      const t = setTimeout(() => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => { clearTimeout(t); resolve(); };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+
+  async function requestVisibleTabCapture(signal) {
+    if (signal?.aborted) return { success: false, error: 'Abortado' };
     const waitMs = Math.max(0, 600 - (Date.now() - lastVisibleCaptureAt));
-    if (waitMs > 0) await new Promise(r => setTimeout(r, waitMs));
+    if (waitMs > 0) await sleepAbortable(waitMs, signal);
+    if (signal?.aborted) return { success: false, error: 'Abortado' };
     const attempt = () => new Promise((resolve) => {
       try {
         chrome.runtime.sendMessage({ action: 'CAPTURE_VISIBLE_TAB' }, (r) => {
@@ -490,18 +504,21 @@
     });
     lastVisibleCaptureAt = Date.now();
     let res = await attempt();
-    if (!res.success && /MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND|quota/i.test(String(res.error || ''))) {
-      await new Promise(r => setTimeout(r, 650));
+    if (!res.success && !signal?.aborted && /MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND|quota/i.test(String(res.error || ''))) {
+      await sleepAbortable(650, signal);
+      if (signal?.aborted) return { success: false, error: 'Abortado' };
       lastVisibleCaptureAt = Date.now();
       res = await attempt();
     }
     return res;
   }
 
-  async function captureElementRegionDataUri(el) {
+  async function captureElementRegionDataUri(el, signal) {
+    if (signal?.aborted) return null;
     if (!el || typeof el.getBoundingClientRect !== 'function' || typeof document === 'undefined' || typeof Image === 'undefined') {
       return null;
     }
+    if (document.visibilityState && document.visibilityState !== 'visible') return null;
     if (typeof chrome === 'undefined' || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') {
       return null;
     }
@@ -509,7 +526,8 @@
       if (typeof el.scrollIntoView === 'function') {
         el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       }
-      await new Promise(r => setTimeout(r, 200));
+      await sleepAbortable(200, signal);
+      if (signal?.aborted || (document.visibilityState && document.visibilityState !== 'visible')) return null;
       const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
       const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
       let rect = el.getBoundingClientRect();
@@ -519,10 +537,20 @@
         const shift = Math.min(rect.top - 72, rect.bottom - (vh - 125));
         if (scroller && shift > 0) {
           scroller.scrollTop += shift;
-          await new Promise(r => setTimeout(r, 120));
-          rect = el.getBoundingClientRect();
+          await sleepAbortable(120, signal);
+          if (signal?.aborted || (document.visibilityState && document.visibilityState !== 'visible')) return null;
         }
       }
+
+      const capRes = await requestVisibleTabCapture(signal);
+      if (signal?.aborted || (document.visibilityState && document.visibilityState !== 'visible')) return null;
+      if (!capRes || !capRes.success || typeof capRes.dataURI !== 'string') {
+        console.warn('[Lossy] CAPTURE_VISIBLE_TAB falló:', capRes?.error || 'desconocido');
+        return null;
+      }
+
+      // Re-measure right after capture to ensure geometry didn't drift during throttle wait
+      rect = el.getBoundingClientRect();
       if (!rect || rect.width < 40 || rect.height < 40) return null;
       const cropLeft = Math.max(0, rect.left);
       const cropTop = Math.max(0, rect.top);
@@ -531,12 +559,6 @@
       const cropW = cropRight - cropLeft;
       const cropH = cropBottom - cropTop;
       if (cropW < 40 || cropH < 40) return null;
-
-      const capRes = await requestVisibleTabCapture();
-      if (!capRes || !capRes.success || typeof capRes.dataURI !== 'string') {
-        console.warn('[Lossy] CAPTURE_VISIBLE_TAB falló:', capRes?.error || 'desconocido');
-        return null;
-      }
 
       const img = await new Promise((resolve, reject) => {
         const image = new Image();
@@ -629,7 +651,7 @@
         const el = att._captureEl;
         delete att._captureEl;
         if (!el || att.dataURI) continue;
-        const regionUri = await captureElementRegionDataUri(el);
+        const regionUri = await captureElementRegionDataUri(el, signal);
         if (regionUri) {
           att.dataURI = regionUri;
           att.mimeType = 'image/png';

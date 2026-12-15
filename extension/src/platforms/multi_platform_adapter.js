@@ -354,7 +354,9 @@
 
   function isContentGraphicNode(el) {
     if (!el) return false;
-    if (el.closest && el.closest('bard-avatar, user-profile-picture, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"]')) return false;
+    if (el.closest && el.closest(
+      'bard-avatar, user-profile-picture, gem-icon, .step-marker, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"], model-thoughts, thought-header, sources-carousel, sources-carousel-inline, .thoughts-container, .grounding-attributions, .search-chip, .source-icon'
+    )) return false;
     const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
     let w = Number(el.getAttribute?.('width')) || el.width?.baseVal?.value || el.width || (rect ? rect.width : 0) || 0;
     let h = Number(el.getAttribute?.('height')) || el.height?.baseVal?.value || el.height || (rect ? rect.height : 0) || 0;

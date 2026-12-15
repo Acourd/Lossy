@@ -29,25 +29,58 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return false;
   }
   if (request.action === 'CAPTURE_VISIBLE_TAB') {
-    const windowId = sender?.tab?.windowId;
+    const senderTab = sender?.tab;
+    const windowId = senderTab?.windowId;
+    if (!senderTab || typeof senderTab.id !== 'number' || typeof windowId !== 'number' || senderTab.active !== true) {
+      sendResponse({ success: false, error: 'Solo se permite capturar desde la pestaña activa' });
+      return false;
+    }
     if (typeof chrome.tabs?.captureVisibleTab !== 'function') {
       sendResponse({ success: false, error: 'captureVisibleTab no disponible' });
       return false;
     }
-    try {
-      chrome.tabs.captureVisibleTab(windowId, { format: 'png' }, (dataURI) => {
-        const err = chrome.runtime?.lastError;
-        if (err || !dataURI) {
-          sendResponse({ success: false, error: err?.message || 'No se pudo capturar la pestaña visible' });
-        } else {
-          sendResponse({ success: true, dataURI });
-        }
-      });
-      return true;
-    } catch (err) {
-      sendResponse({ success: false, error: err.message || 'Error al capturar pestaña visible' });
+    const isAllowedCaptureUrl = (u) => {
+      try {
+        const parsed = new URL(String(u || ''));
+        if (parsed.protocol !== 'https:') return false;
+        const h = parsed.hostname.toLowerCase();
+        return h === 'gemini.google.com' || h === 'claude.ai';
+      } catch (_) {
+        return false;
+      }
+    };
+    if (!isAllowedCaptureUrl(senderTab.url)) {
+      sendResponse({ success: false, error: 'Origen de pestaña no permitido para captura visual' });
       return false;
     }
+    const doCapture = () => {
+      try {
+        chrome.tabs.captureVisibleTab(windowId, { format: 'png' }, (dataURI) => {
+          const err = chrome.runtime?.lastError;
+          if (err || !dataURI) {
+            sendResponse({ success: false, error: err?.message || 'No se pudo capturar la pestaña visible' });
+          } else {
+            sendResponse({ success: true, dataURI });
+          }
+        });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message || 'Error al capturar pestaña visible' });
+      }
+    };
+    if (typeof chrome.tabs?.query === 'function') {
+      chrome.tabs.query({ active: true, windowId }, (tabs) => {
+        const qErr = chrome.runtime?.lastError;
+        const liveActive = Array.isArray(tabs) ? tabs[0] : null;
+        if (qErr || !liveActive || liveActive.id !== senderTab.id || !isAllowedCaptureUrl(liveActive.url)) {
+          sendResponse({ success: false, error: 'La pestaña remitente ya no es la pestaña activa permitida' });
+          return;
+        }
+        doCapture();
+      });
+      return true;
+    }
+    doCapture();
+    return true;
   }
   if (request.action === 'FETCH_IMAGE_DATA_URI') {
     const rawUrl = typeof request.url === 'string' ? request.url.trim() : '';
