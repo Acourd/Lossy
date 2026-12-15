@@ -479,7 +479,10 @@ function initPopup() {
       const observedModel = (pageStatus && pageStatus.model) || (stored && stored.model) || null;
       platformTag.textContent = observedModel ? `${activePlatformLabel.toUpperCase()} · ${observedModel}` : activePlatformLabel.toUpperCase();
       const convEyebrow = document.getElementById('conv-eyebrow');
-      if (convEyebrow) convEyebrow.textContent = `CONVERSACIÓN · ${activePlatformLabel.toUpperCase()}`;
+      if (convEyebrow) {
+        const eyebrowWord = window.Lossy?.I18n?.t ? window.Lossy.I18n.t('CONVERSACIÓN') : 'CONVERSACIÓN';
+        convEyebrow.textContent = `${eyebrowWord} · ${activePlatformLabel.toUpperCase()}`;
+      }
       const visibleTurns = (pageStatus && typeof pageStatus.visibleTurnsCount === 'number') ? pageStatus.visibleTurnsCount : null;
 
       if (stored) {

@@ -15,6 +15,7 @@
     'Buscando conversación en ChatGPT': 'Looking for a conversation in ChatGPT',
     'Reintentar': 'Retry',
     'CONVERSACIÓN ACTUAL': 'CURRENT CONVERSATION',
+    'CONVERSACIÓN': 'CONVERSATION',
     'Conversación': 'Conversation',
     '0 turnos': '0 turns',
     'CONTEXTO': 'CONTEXT',
