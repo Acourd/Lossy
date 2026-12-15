@@ -623,3 +623,65 @@ test('Gemini chart capture excludes 192x192 Google grounding logos (rendered <=4
     else globalThis.getComputedStyle = prevGetCS;
   }
 });
+
+test('Real Gemini DOM: excludes <gem-icon> inside .step-marker and captures .rrc-card once with .rrc-title instead of duplicating inner <web-preview>/<iframe>', () => {
+  const gemIconImg = {
+    nodeType: 1,
+    tagName: 'IMG',
+    className: '',
+    src: 'https://www.gstatic.com/images/branding/productlogos/googleg_gradient/v1/web-96dp/logo.png',
+    naturalWidth: 192,
+    naturalHeight: 192,
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({ width: 16, height: 16 }),
+    closest: (s) => (s.includes('gem-icon') || s.includes('.step-marker') ? {} : null)
+  };
+
+  const innerIframe = {
+    nodeType: 1,
+    tagName: 'IFRAME',
+    className: '',
+    contentDocument: null,
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({ left: 20, top: 120, width: 614, height: 321 }),
+    closest: () => null,
+    contains: () => false
+  };
+
+  const rrcCard = {
+    nodeType: 1,
+    tagName: 'DIV',
+    className: 'mini-app-container rrc-card shell-style-luminous ng-star-inserted',
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({ left: 20, top: 60, width: 614, height: 380 }),
+    closest: () => null,
+    contains: (other) => other === innerIframe,
+    querySelector: (sel) => sel === '.rrc-title' ? { textContent: 'Rendimiento técnico por benchmark (escala 0–100)' } : null
+  };
+
+  const modelTurn = {
+    nodeType: 1,
+    tagName: 'MODEL-RESPONSE',
+    className: '',
+    childNodes: [mkEl('p', {}, '', [mkText('Comparativa real')])],
+    textContent: 'Comparativa real',
+    getAttribute: () => null,
+    closest: () => null,
+    contains: () => false,
+    querySelector: () => null,
+    querySelectorAll(sel) {
+      if (sel === 'img') return [gemIconImg];
+      if (sel.includes('.rrc-card')) return [rrcCard, innerIframe];
+      return [];
+    }
+  };
+
+  const conv = MultiPlatform.extractGeminiDom(
+    { title: 'Comparativa - Gemini', querySelectorAll: () => [modelTurn] },
+    'https://gemini.google.com/app/rrc_real_1'
+  );
+  assert.equal(conv.messages.length, 1);
+  assert.equal(conv.messages[0].attachments.length, 1, 'Should capture .rrc-card ONCE and exclude <gem-icon> and inner duplicate <iframe>');
+  assert.equal(conv.messages[0].attachments[0].name, 'Rendimiento técnico por benchmark (escala 0–100)');
+  assert.equal(conv.messages[0].attachments[0]._captureEl, rrcCard);
+});

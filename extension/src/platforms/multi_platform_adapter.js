@@ -50,13 +50,13 @@
       'model-thoughts', 'thought-header', 'sources-carousel',
       'sources-carousel-inline', 'response-footer', 'message-actions',
       'tts-control', 'thumb-up-button', 'thumb-down-button', 'copy-button',
-      'bard-avatar', 'user-profile-picture',
+      'bard-avatar', 'user-profile-picture', 'gem-icon',
       'export-to-sheets-button', 'table-footer'
     ].includes(tag)) {
       return true;
     }
     const cls = typeof node.className === 'string' ? node.className : '';
-    if (/(?:^|\s)(?:cdk-visually-hidden|sr-only|visually-hidden|thoughts-container|thoughts-header|thinking-container|thinking-panel|thought-summary|search-chip|grounding-attributions|response-container-footer|query-header|avatar-container|code-block-decoration|table-footer|export-sheets-button)(?:\s|$)/i.test(cls)) {
+    if (/(?:^|\s)(?:cdk-visually-hidden|sr-only|visually-hidden|thoughts-container|thoughts-header|thinking-container|thinking-panel|thought-summary|search-chip|grounding-attributions|response-container-footer|query-header|avatar-container|code-block-decoration|table-footer|export-sheets-button|step-marker)(?:\s|$)/i.test(cls)) {
       return true;
     }
     const ariaHidden = node.getAttribute ? node.getAttribute('aria-hidden') : null;
@@ -322,7 +322,7 @@
     const src = img.currentSrc || (img.getAttribute ? img.getAttribute('src') : null) || img.src || '';
     if (!src || /avatar|favicon|profile|googleusercontent\.com\/a\/|\/icons?\/|data:image\/svg|gstatic\.com\/images\/branding|googlelogo|faviconV2/i.test(src)) return false;
     if (img.closest && img.closest(
-      'bard-avatar, user-profile-picture, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"], model-thoughts, thought-header, sources-carousel, sources-carousel-inline, .thoughts-container, .grounding-attributions, .search-chip, .source-icon'
+      'bard-avatar, user-profile-picture, gem-icon, .step-marker, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"], model-thoughts, thought-header, sources-carousel, sources-carousel-inline, .thoughts-container, .grounding-attributions, .search-chip, .source-icon'
     )) return false;
     const rect = typeof img.getBoundingClientRect === 'function' ? img.getBoundingClientRect() : null;
     if (rect) {
@@ -557,23 +557,21 @@
       } catch (_) {}
     });
 
-    // Capture sandboxed/cross-origin chart iframes and visual chart widgets that cannot be read via DOM/SVG/Canvas
+    // Capture Gemini Rich Response Cards (.rrc-card / .mini-app-container / web-preview) and sandboxed/cross-origin chart iframes
     const capturedEls = new Set([...imgs, ...canvases, ...svgs]);
     const visualWidgets = querySelectorAllDeep(
       node,
-      'iframe, [class*="chart"], [data-test-id*="chart"], [class*="visualization"], [class*="graph-container"], google-chart, chart-renderer, [role="img"], [role="figure"]'
+      '.rrc-card, .mini-app-container, web-preview, iframe, [class*="chart"], [data-test-id*="chart"], [class*="visualization"], [class*="graph-container"], google-chart, chart-renderer, [role="img"], [role="figure"]'
     );
     visualWidgets.forEach((widget, wIdx) => {
       try {
         if (!widget || capturedEls.has(widget)) return;
         const tag = (widget.tagName || '').toLowerCase();
-        if (widget.closest && widget.closest('bard-avatar, user-profile-picture, .avatar-container, message-actions, response-footer, nav, [role="toolbar"], model-thoughts, sources-carousel')) return;
-        // Skip wrapper containers that already contain a captured canvas/svg/img or another selected visual widget
-        if (tag !== 'iframe') {
-          for (const prev of capturedEls) {
-            if (widget.contains && widget.contains(prev)) return;
-            if (prev.contains && prev.contains(widget)) return;
-          }
+        if (widget.closest && widget.closest('bard-avatar, user-profile-picture, gem-icon, .step-marker, .avatar-container, message-actions, response-footer, nav, [role="toolbar"], model-thoughts, sources-carousel')) return;
+        // Skip wrapper or inner elements if an ancestor/descendant visual widget or DOM graphic was already captured
+        for (const prev of capturedEls) {
+          if (widget.contains && widget.contains(prev)) return;
+          if (prev.contains && prev.contains(widget)) return;
         }
         const rect = typeof widget.getBoundingClientRect === 'function' ? widget.getBoundingClientRect() : null;
         if (!rect || rect.width < 150 || rect.height < 100) return;
@@ -590,12 +588,13 @@
           if (hasAccessibleDomGraphic) return;
         }
         capturedEls.add(widget);
+        const rrcTitle = widget.querySelector ? widget.querySelector('.rrc-title')?.textContent?.trim() : '';
         const filename = `${platform}_chart_view_${turnIdx + 1}_${wIdx + 1}.png`;
         out.push({
           id: `att_${platform}_view_${turnIdx + 1}_${wIdx + 1}`,
           assetId: `att_${platform}_view_${turnIdx + 1}_${wIdx + 1}`,
           sourceMessageId: `msg_${platform}_${turnIdx + 1}`,
-          name: widget.getAttribute?.('aria-label') || widget.getAttribute?.('title') || filename,
+          name: rrcTitle || widget.getAttribute?.('aria-label') || widget.getAttribute?.('title') || filename,
           filename,
           mimeType: 'image/png',
           kind: 'image',

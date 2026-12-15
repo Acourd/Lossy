@@ -459,6 +459,45 @@
     }
   }
 
+  function findScrollableAncestor(el) {
+    let cur = el?.parentElement || null;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      try {
+        const cs = typeof getComputedStyle === 'function' ? getComputedStyle(cur) : null;
+        if (cs && /(?:auto|scroll)/.test(cs.overflowY || '') && cur.scrollHeight > cur.clientHeight + 20) {
+          return cur;
+        }
+      } catch (_) {}
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  let lastVisibleCaptureAt = 0;
+
+  async function requestVisibleTabCapture() {
+    const waitMs = Math.max(0, 600 - (Date.now() - lastVisibleCaptureAt));
+    if (waitMs > 0) await new Promise(r => setTimeout(r, waitMs));
+    const attempt = () => new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ action: 'CAPTURE_VISIBLE_TAB' }, (r) => {
+          const err = chrome.runtime?.lastError;
+          resolve(err ? { success: false, error: err.message } : (r || { success: false, error: 'Sin respuesta' }));
+        });
+      } catch (e) {
+        resolve({ success: false, error: e.message });
+      }
+    });
+    lastVisibleCaptureAt = Date.now();
+    let res = await attempt();
+    if (!res.success && /MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND|quota/i.test(String(res.error || ''))) {
+      await new Promise(r => setTimeout(r, 650));
+      lastVisibleCaptureAt = Date.now();
+      res = await attempt();
+    }
+    return res;
+  }
+
   async function captureElementRegionDataUri(el) {
     if (!el || typeof el.getBoundingClientRect !== 'function' || typeof document === 'undefined' || typeof Image === 'undefined') {
       return null;
@@ -470,11 +509,21 @@
       if (typeof el.scrollIntoView === 'function') {
         el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       }
-      await new Promise(r => setTimeout(r, 140));
-      const rect = el.getBoundingClientRect();
-      if (!rect || rect.width < 40 || rect.height < 40) return null;
+      await new Promise(r => setTimeout(r, 200));
       const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
       const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
+      let rect = el.getBoundingClientRect();
+      // Keep chart card clear of Gemini's floating bottom prompt bar (~120px)
+      if (vh > 300 && rect && rect.bottom > vh - 120 && rect.top > 80) {
+        const scroller = findScrollableAncestor(el);
+        const shift = Math.min(rect.top - 72, rect.bottom - (vh - 125));
+        if (scroller && shift > 0) {
+          scroller.scrollTop += shift;
+          await new Promise(r => setTimeout(r, 120));
+          rect = el.getBoundingClientRect();
+        }
+      }
+      if (!rect || rect.width < 40 || rect.height < 40) return null;
       const cropLeft = Math.max(0, rect.left);
       const cropTop = Math.max(0, rect.top);
       const cropRight = vw > 0 ? Math.min(vw, rect.right) : rect.right;
@@ -483,17 +532,11 @@
       const cropH = cropBottom - cropTop;
       if (cropW < 40 || cropH < 40) return null;
 
-      const capRes = await new Promise((resolve) => {
-        try {
-          chrome.runtime.sendMessage({ action: 'CAPTURE_VISIBLE_TAB' }, (r) => {
-            const err = chrome.runtime?.lastError;
-            resolve(err ? null : r);
-          });
-        } catch (_) {
-          resolve(null);
-        }
-      });
-      if (!capRes || !capRes.success || typeof capRes.dataURI !== 'string') return null;
+      const capRes = await requestVisibleTabCapture();
+      if (!capRes || !capRes.success || typeof capRes.dataURI !== 'string') {
+        console.warn('[Lossy] CAPTURE_VISIBLE_TAB falló:', capRes?.error || 'desconocido');
+        return null;
+      }
 
       const img = await new Promise((resolve, reject) => {
         const image = new Image();
@@ -519,7 +562,8 @@
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
       const uri = canvas.toDataURL('image/png');
       return uri && uri.startsWith('data:image/png') ? uri : null;
-    } catch (_) {
+    } catch (err) {
+      console.warn('[Lossy] captureElementRegionDataUri error:', err?.message || err);
       return null;
     }
   }
@@ -578,6 +622,8 @@
     if (visualPending.length > 0 && !signal?.aborted) {
       const prevScrollX = typeof window !== 'undefined' ? (window.scrollX || 0) : 0;
       const prevScrollY = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
+      const scroller = findScrollableAncestor(visualPending[0]?._captureEl);
+      const prevScrollerTop = scroller ? scroller.scrollTop : null;
       for (const att of visualPending) {
         if (signal?.aborted) break;
         const el = att._captureEl;
@@ -591,6 +637,7 @@
         }
       }
       try {
+        if (scroller && prevScrollerTop !== null) scroller.scrollTop = prevScrollerTop;
         if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
           window.scrollTo(prevScrollX, prevScrollY);
         }
