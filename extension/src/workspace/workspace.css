@@ -2708,3 +2708,324 @@ body.theme-light .full-reader-window {
 body.theme-light .privacy-capsule {
   background: rgba(0, 0, 0, 0.035);
 }
+
+/* ============================================================================
+   OBSIDIAN LIQUID GLASS — Micro-Animations, Scrollbars & Seamless Integration
+   ============================================================================ */
+@keyframes wsGlassEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wsDrawerEnter {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes wsModalSpring {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Slim Obsidian Glass Scrollbars */
+.view-panel::-webkit-scrollbar,
+.sidebar-nav::-webkit-scrollbar,
+.table-container::-webkit-scrollbar,
+.full-reader-stream::-webkit-scrollbar,
+.full-reader-conv-list::-webkit-scrollbar,
+.inspector-drawer::-webkit-scrollbar,
+.migration-chat-list::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.view-panel::-webkit-scrollbar-track,
+.sidebar-nav::-webkit-scrollbar-track,
+.table-container::-webkit-scrollbar-track,
+.full-reader-stream::-webkit-scrollbar-track,
+.full-reader-conv-list::-webkit-scrollbar-track,
+.inspector-drawer::-webkit-scrollbar-track,
+.migration-chat-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.view-panel::-webkit-scrollbar-thumb,
+.sidebar-nav::-webkit-scrollbar-thumb,
+.table-container::-webkit-scrollbar-thumb,
+.full-reader-stream::-webkit-scrollbar-thumb,
+.full-reader-conv-list::-webkit-scrollbar-thumb,
+.inspector-drawer::-webkit-scrollbar-thumb,
+.migration-chat-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.view-panel::-webkit-scrollbar-thumb:hover,
+.sidebar-nav::-webkit-scrollbar-thumb:hover,
+.table-container::-webkit-scrollbar-thumb:hover,
+.full-reader-stream::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26);
+  background-clip: content-box;
+}
+
+body.theme-light .view-panel::-webkit-scrollbar-thumb,
+body.theme-light .sidebar-nav::-webkit-scrollbar-thumb,
+body.theme-light .table-container::-webkit-scrollbar-thumb,
+body.theme-light .full-reader-stream::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.16);
+  background-clip: content-box;
+}
+
+/* Frosted Sticky Header Integration */
+.main-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(6, 7, 9, 0.68);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+body.theme-light .main-header {
+  background: rgba(245, 245, 247, 0.78);
+}
+
+/* Sidebar Active Vertical Luminous Pill & Tactile Micro-Motion */
+.nav-item {
+  position: relative;
+  transition: background-color 180ms cubic-bezier(.22, 1, .36, 1),
+              border-color 180ms ease,
+              color 180ms ease,
+              transform 160ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.nav-item::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  width: 3px;
+  height: 0;
+  border-radius: 999px;
+  background: var(--accent-blue);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: height 220ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
+}
+
+.nav-item.active::before {
+  height: 18px;
+  opacity: 1;
+  box-shadow: 0 0 10px rgba(184, 228, 212, 0.45);
+}
+
+body.theme-light .nav-item.active::before {
+  box-shadow: 0 0 8px rgba(29, 107, 82, 0.30);
+}
+
+.nav-item:hover .nav-icon {
+  transform: scale(1.06);
+}
+
+.nav-icon {
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1), color 180ms ease;
+}
+
+.nav-badge {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.nav-item.active .nav-badge {
+  background: rgba(184, 228, 212, 0.16);
+  border-color: rgba(184, 228, 212, 0.28);
+  color: var(--accent-blue);
+}
+
+body.theme-light .nav-item.active .nav-badge {
+  background: rgba(29, 107, 82, 0.12);
+  border-color: rgba(29, 107, 82, 0.24);
+  color: var(--accent-blue);
+}
+
+/* Integrated Overview Telemetry Ribbon */
+.library-overview {
+  padding: 12px 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0) 100%), var(--bg-sidebar);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim);
+}
+
+body.theme-light .library-overview {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* View & Panel Entrance Choreography */
+.view-panel.active > .panel-header,
+.view-panel.active > .settings-stack,
+.view-panel.active > .diagnostics-grid,
+.view-panel.active > .collections-grid,
+.view-panel.active > .transfer-stepper,
+.view-panel.active > .migration-panel {
+  animation: wsGlassEnter 280ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.view-panel.active .library-overview {
+  animation: wsGlassEnter 290ms cubic-bezier(.22, 1, .36, 1) 40ms both;
+}
+
+.inspector-drawer:not(.hidden) {
+  animation: wsDrawerEnter 240ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.modal-backdrop:not(.hidden) .modal-dialog {
+  animation: wsModalSpring 240ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+/* Specular Card & Table Row Transitions */
+.setting-card,
+.diag-card,
+.step-card {
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 200ms ease, transform 200ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.setting-card:hover,
+.diag-card:hover,
+.step-card:hover {
+  border-color: var(--border-color);
+  box-shadow: var(--shadow-md);
+}
+
+.data-table tbody tr td {
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.library-tabs .btn {
+  transition: color 160ms ease;
+}
+
+.library-tabs .btn::after {
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.library-tabs .btn.active::after {
+  box-shadow: 0 0 10px rgba(184, 228, 212, 0.45);
+}
+
+.select-input {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: var(--glass-rim);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.select-input:hover {
+  border-color: var(--border-color);
+  background: var(--bg-surface-hover);
+}
+
+/* Archive Art Subtle Ambient Depth */
+.archive-art {
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.35));
+  transition: transform 320ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.library-heading:hover .archive-art {
+  transform: translateY(-2px);
+}
+
+/* Full-Screen Reader Frosted Chrome & Code Glass Frame */
+.full-reader-header {
+  background: rgba(14, 16, 20, 0.78);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+body.theme-light .full-reader-header {
+  background: rgba(250, 250, 252, 0.86);
+}
+
+.full-reader-sidebar {
+  background: rgba(10, 12, 16, 0.64);
+  border-right: 1px solid var(--border-subtle);
+}
+
+body.theme-light .full-reader-sidebar {
+  background: rgba(244, 245, 248, 0.85);
+}
+
+.full-reader-selection-bar {
+  background: rgba(255, 255, 255, 0.025);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.full-reader-conv-item {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.full-reader-conv-item.active {
+  background: rgba(184, 228, 212, 0.12);
+  border-color: rgba(184, 228, 212, 0.22);
+  color: var(--accent-blue);
+}
+
+.reader-turn-body pre {
+  background: rgba(6, 7, 10, 0.72);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+body.theme-light .reader-turn-body pre {
+  background: rgba(240, 242, 246, 0.92);
+  border-color: var(--border-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-panel.active > *,
+  .view-panel.active .library-overview,
+  .inspector-drawer:not(.hidden),
+  .modal-backdrop:not(.hidden) .modal-dialog {
+    animation: none !important;
+  }
+  .nav-item,
+  .nav-item::before,
+  .nav-icon,
+  .setting-card,
+  .diag-card,
+  .step-card,
+  .archive-art {
+    transition: none !important;
+  }
+}
