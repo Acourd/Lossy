@@ -3059,3 +3059,76 @@ body.theme-light .reader-turn-body pre {
     transition: none !important;
   }
 }
+
+/* ============================================================================
+   MATERIAL DESIGN 3 (M3) HARMONIZATION — Tonal Pills & Cohesive Google M3 Polish
+   ============================================================================ */
+:root {
+  --accent-blue: #d0bcff;
+  --accent-blue-hover: #eaddff;
+  --accent-green: #d0bcff;
+  --accent-soft: rgba(208, 188, 255, 0.14);
+  --on-accent: #21005d;
+  --cta-bg: #d0bcff;
+  --cta-ink: #21005d;
+}
+
+body.theme-light {
+  --accent-blue: #6750a4;
+  --accent-blue-hover: #4f378b;
+  --accent-green: #6750a4;
+  --accent-soft: rgba(103, 80, 164, 0.10);
+  --on-accent: #ffffff;
+  --cta-bg: #6750a4;
+  --cta-ink: #ffffff;
+}
+
+/* M3 Stadium Navigation Drawer Pills */
+.nav-item {
+  border-radius: 9999px;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+.nav-item::before {
+  display: none;
+}
+
+.nav-item.active {
+  background: rgba(208, 188, 255, 0.18);
+  border-color: rgba(208, 188, 255, 0.24);
+  color: #eaddff;
+}
+
+body.theme-light .nav-item.active {
+  background: #eaddff;
+  border-color: rgba(103, 80, 164, 0.18);
+  color: #21005d;
+}
+
+/* M3 Filled Stadium Buttons & Tonal Search Bar */
+.btn-primary {
+  border-radius: 9999px;
+  border: 0;
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 20px rgba(208, 188, 255, 0.28);
+}
+
+.btn-secondary {
+  border-radius: 9999px;
+}
+
+.main-header .search-input {
+  border-radius: 9999px;
+}
+
+.badge {
+  border-radius: 9999px;
+  padding: 4px 10px;
+}

@@ -4,15 +4,13 @@
  * 100% Local-first, sin telemetría, sin llamadas de red externas.
  */
 
-// A toolbar popup is auto-sized by Chromium. Give that host its own geometry;
-// viewport limits used by the standalone preview otherwise constrain the host itself.
+// A toolbar popup is auto-sized by Chromium. Give that host a clean 400px width
+// and cap max-height to the viewport without locking native mouse-wheel scrolling.
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof chrome !== 'undefined' && chrome.extension?.getViews) {
   if (chrome.extension.getViews({ type: 'popup' }).includes(window)) {
     const root = document.documentElement;
-    // Bootstrap with a fixed preferred size, then respect any height the host
-    // clamps for a smaller browser window. Never adopt its tiny initial size.
     window.addEventListener('resize', () => {
-      if (window.innerWidth >= 400 && window.innerHeight >= 300) {
+      if (window.innerWidth >= 360 && window.innerHeight >= 300) {
         root.style.setProperty('--action-popup-height', Math.min(600, window.innerHeight) + 'px');
       }
     });
