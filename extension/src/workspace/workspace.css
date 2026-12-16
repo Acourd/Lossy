@@ -3295,3 +3295,131 @@ body.theme-light .reader-turn-card { background: rgba(255, 255, 255, 0.75); }
 /* Frosted silver scrollbars */
 .view-panel::-webkit-scrollbar-thumb, .sidebar-nav::-webkit-scrollbar-thumb, .table-container::-webkit-scrollbar-thumb, .full-reader-stream::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); background-clip: content-box; }
 @media (prefers-reduced-motion: reduce) { .btn-primary::after { transition: none !important; } }
+
+/* ============================================================================
+   CRYSTAL SELECTOR — custom glass checkbox, quiet drag handle, calmer rows
+   ============================================================================ */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  vertical-align: middle;
+  cursor: pointer;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 2px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.4);
+  transition: background 160ms cubic-bezier(.2, 0, 0, 1), border-color 160ms cubic-bezier(.2, 0, 0, 1), box-shadow 160ms cubic-bezier(.2, 0, 0, 1), transform 120ms cubic-bezier(.2, 0, 0, 1);
+}
+input[type="checkbox"]:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.05));
+}
+input[type="checkbox"]:active:not(:disabled) { transform: scale(0.9); }
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+input[type="checkbox"]:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Checked: polished silver-white glass with a graphite tick */
+input[type="checkbox"]:checked,
+input[type="checkbox"]:indeterminate {
+  border-color: rgba(255, 255, 255, 0.85);
+  background: linear-gradient(180deg, #ffffff 0%, #d9dce2 100%);
+  box-shadow: inset 0 1px 0 #ffffff, 0 0 0 3px rgba(255, 255, 255, 0.10), 0 2px 8px rgba(255, 255, 255, 0.18), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  opacity: 0;
+  transition: opacity 120ms ease, transform 180ms cubic-bezier(.2, 0, 0, 1);
+}
+input[type="checkbox"]:checked::after {
+  left: 5.5px;
+  top: 2px;
+  width: 4px;
+  height: 9px;
+  border: solid #0b0c0e;
+  border-width: 0 2px 2px 0;
+  border-radius: 1px;
+  transform: rotate(45deg) scale(1);
+  opacity: 1;
+}
+input[type="checkbox"]:not(:checked)::after { transform: rotate(45deg) scale(0.4); }
+input[type="checkbox"]:indeterminate::after {
+  left: 4px;
+  top: 7.5px;
+  width: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: #0b0c0e;
+  opacity: 1;
+}
+
+body.theme-light input[type="checkbox"] {
+  border-color: rgba(17, 18, 20, 0.30);
+  background: linear-gradient(160deg, #ffffff, rgba(17, 18, 20, 0.05));
+  box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(17, 18, 20, 0.12);
+}
+body.theme-light input[type="checkbox"]:hover:not(:disabled) { border-color: rgba(17, 18, 20, 0.6); }
+body.theme-light input[type="checkbox"]:checked,
+body.theme-light input[type="checkbox"]:indeterminate {
+  border-color: #0b0c0e;
+  background: linear-gradient(180deg, #2a2b30, #0e0f11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 0 3px rgba(17, 18, 20, 0.10), 0 2px 6px rgba(17, 18, 20, 0.3);
+}
+body.theme-light input[type="checkbox"]:checked::after { border-color: #ffffff; }
+body.theme-light input[type="checkbox"]:indeterminate::after { background: #ffffff; }
+body.theme-light input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px rgba(17, 18, 20, 0.18); }
+
+/* Selector columns: centered, compact, aligned with the header */
+.data-table .col-drag { width: 26px; padding-left: 10px; padding-right: 0; }
+.data-table .col-check { width: 44px; padding-left: 8px; padding-right: 8px; text-align: center; }
+.data-table th.col-check { vertical-align: middle; }
+
+/* Drag handle: whispers at rest, lights up when its row is engaged */
+.drag-handle {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 30px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.28);
+  background: transparent;
+  cursor: grab;
+  transition: color 160ms ease, background 160ms ease, opacity 160ms ease;
+}
+.data-table tbody tr:hover .drag-handle,
+.drag-handle:hover,
+.drag-handle:focus-visible {
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.08);
+}
+.drag-handle:active { cursor: grabbing; background: rgba(255, 255, 255, 0.14); }
+body.theme-light .drag-handle { color: rgba(17, 18, 20, 0.30); }
+body.theme-light .data-table tbody tr:hover .drag-handle,
+body.theme-light .drag-handle:hover { color: rgba(17, 18, 20, 0.8); background: rgba(17, 18, 20, 0.07); }
+
+/* Selected rows: a clear luminous edge instead of a flat tint */
+.data-table tr.is-selected td:first-child { box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+body.theme-light .data-table tr.is-selected td:first-child { box-shadow: inset 2px 0 0 #111214; }
+
+/* Table header: a single frosted ribbon, quieter labels */
+.data-table thead th {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+}
+.data-table thead th:first-child { border-left: 1px solid rgba(255, 255, 255, 0.07); border-radius: 10px 0 0 10px; }
+.data-table thead th:last-child { border-right: 1px solid rgba(255, 255, 255, 0.07); border-radius: 0 10px 10px 0; }
+body.theme-light .data-table thead th { background: rgba(17, 18, 20, 0.035); border-color: rgba(17, 18, 20, 0.08); }
+
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"], input[type="checkbox"]::after, .drag-handle { transition: none !important; }
+}
