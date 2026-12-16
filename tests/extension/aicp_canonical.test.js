@@ -372,9 +372,9 @@ test('AICP Popup UI: conformidad nativa Chrome Refresh 2023, Zero-Emoji y Local-
 
   // 5. Invariante de paleta compartida con el workspace (Obsidian Liquid Glass oscuro y claro) en CSS
   assertions++;
-  assert.ok(popupCss.includes('--chrome-bg: #040407'), 'Debe utilizar la superficie base Aether Obsidian #040407');
+  assert.ok(popupCss.includes('--chrome-bg: #030304'), 'Debe utilizar la superficie base Obsidian #030304');
   assertions++;
-  assert.ok(popupCss.includes('--chrome-surface: rgba(18, 16, 28, 0.74)'), 'Debe utilizar la superficie cristalizada rgba(18, 16, 28, 0.74)');
+  assert.ok(popupCss.includes('--chrome-surface: rgba(18, 19, 22, 0.74)'), 'Debe utilizar la superficie cristalizada rgba(18, 19, 22, 0.74)');
   assertions++;
   assert.ok(/@media \(prefers-color-scheme: light\)/.test(popupCss) && popupCss.includes('--chrome-bg: #f5f5f7'), 'Debe definir la variante clara del popup');
   assertions++;
