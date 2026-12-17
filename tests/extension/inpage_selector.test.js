@@ -228,15 +228,21 @@ test('InPageSelector revalidation: aborts on SPA pathname change, drops detached
   // Unknown role must NOT be selected by Solo IA
   assert.equal(selectorMod.inferTurnRole({ tagName: 'DIV', className: '', getAttribute: () => null }, 'gemini'), 'unknown');
 
-  // execCommand('copy') returning false must return false
+  // execCommand('copy') throwing must still remove temporary textarea via finally
   win.location.pathname = '/app/chat-a';
   win.navigator = {};
-  doc.execCommand = () => false;
+  doc.execCommand = () => { throw new Error('COPY_BLOCKED'); };
   const ctrl2 = selectorMod.createController(doc, win);
   ctrl2.start();
   ctrl2.selectAll();
   const fallbackCopy = await ctrl2.copySelected();
   assert.equal(fallbackCopy, false);
+  assert.equal(doc.querySelectorAll('textarea').length, 0);
+
+  // Recycled DOM container on same route with mutated content must be dropped
+  doc.body.children[0].textContent = 'Contenido reciclado distinto';
+  doc.body.children[0].innerText = 'Contenido reciclado distinto';
+  assert.equal(ctrl2.collectSelectedTurns().length, 0);
   ctrl2.stop();
 });
 

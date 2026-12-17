@@ -98,12 +98,12 @@
 
     const serializer = resolveDomMarkdownSerializer();
     if (serializer) {
-      const md = String(serializer(clone) || '').replace(/\n{3,}/g, '\n\n').trim();
+      const md = String(serializer(clone) || '').trim();
       if (md) return md;
     }
 
     const raw = (clone.innerText || clone.textContent || '').replace(/\r\n/g, '\n');
-    return raw.replace(/\n{3,}/g, '\n\n').trim();
+    return raw.trim();
   }
 
   function buildSelectedMarkdown(turns, meta = {}) {
@@ -288,10 +288,20 @@
       updateTurnVisuals();
     }
 
-    function isTurnNodeLive(el) {
+    function getTurnIdentityKey(el) {
+      if (!el || typeof el.getAttribute !== 'function') return '';
+      return String(el.getAttribute('data-message-id') || el.getAttribute('data-testid') || el.id || '');
+    }
+
+    function isTurnNodeLive(item) {
+      const el = item && item.el;
       if (!el) return false;
       if (el.isConnected === false) return false;
       if (doc && doc.body && typeof doc.body.contains === 'function' && !doc.body.contains(el)) return false;
+      if (inferTurnRole(el, state.platform) !== item.role) return false;
+      if (getTurnIdentityKey(el) !== item.identityKey) return false;
+      const currentText = extractCleanTurnText(el, state.platform);
+      if (item.fingerprint && currentText.slice(0, 120) !== item.fingerprint) return false;
       return true;
     }
 
@@ -307,9 +317,9 @@
 
     function collectSelectedTurns() {
       if (!isContextStillValid()) return [];
-      const liveTurns = state.turns.filter((t) => state.selected.has(t.index) && isTurnNodeLive(t.el));
+      const liveTurns = state.turns.filter((t) => state.selected.has(t.index) && isTurnNodeLive(t));
       if (liveTurns.length !== state.selected.size) {
-        // Drop detached/replaced nodes so stale DOM is never exported
+        // Drop detached/recycled nodes so stale DOM is never exported
         state.selected = new Set(liveTurns.map((t) => t.index));
         updateTurnVisuals();
       }
@@ -344,9 +354,13 @@
           ta.style.position = 'fixed';
           ta.style.opacity = '0';
           doc.body.appendChild(ta);
-          if (typeof ta.select === 'function') ta.select();
-          const execOk = Boolean(doc && typeof doc.execCommand === 'function' && doc.execCommand('copy'));
-          ta.remove();
+          let execOk = false;
+          try {
+            if (typeof ta.select === 'function') ta.select();
+            execOk = Boolean(doc && typeof doc.execCommand === 'function' && doc.execCommand('copy'));
+          } finally {
+            ta.remove();
+          }
           if (!execOk) {
             flashDockNotice('No se pudo copiar al portapapeles');
             return false;
@@ -546,10 +560,12 @@
       state.lastClickedIndex = null;
       state.turns = turnEls.map((el, idx) => {
         const role = inferTurnRole(el, state.platform);
+        const identityKey = getTurnIdentityKey(el);
+        const fingerprint = extractCleanTurnText(el, state.platform).slice(0, 120);
         const btn = createCheckButton(idx);
         if (el.classList) el.classList.add(TURN_HOST_CLASS);
         el.appendChild(btn);
-        return { index: idx, el, role, btn };
+        return { index: idx, el, role, identityKey, fingerprint, btn };
       });
 
       mountDock();
