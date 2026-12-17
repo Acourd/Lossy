@@ -192,10 +192,52 @@ test('InPageSelector ChatGPT: range selection, Solo IA filter, clean Markdown wi
   assert.ok(!win.navigator.clipboard.lastCopied.includes('Seleccionado'));
   assert.ok(!win.navigator.clipboard.lastCopied.includes('Seleccionar'));
 
-  // Stop removes all injected UI nodes
+  // Stop removes all injected UI nodes including <style> in <head>
   const stopped = ctrl.stop();
   assert.equal(stopped.active, false);
   assert.equal(doc.querySelectorAll('[data-lossy-ui="true"]').length, 0);
+  assert.equal(doc.head.querySelectorAll('[data-lossy-ui="true"]').length, 0);
+});
+
+test('InPageSelector revalidation: aborts on SPA pathname change, drops detached nodes, excludes unknown from Solo IA, and honors execCommand false', async () => {
+  const { doc, win } = createMiniDom('https://gemini.google.com/app/chat-a', 'Chat A', [
+    { tag: 'user-query', attrs: {}, text: 'Pregunta A' },
+    { tag: 'model-response', attrs: {}, text: 'Respuesta A' }
+  ]);
+  // Register real multi_platform_adapter serializer on globalThis.Lossy.MultiPlatform
+  globalThis.Lossy = { ...(globalThis.Lossy || {}), MultiPlatform: multiPlatform };
+
+  const ctrl = selectorMod.createController(doc, win);
+  ctrl.start();
+  ctrl.selectAll();
+
+  // Detached node must be dropped on revalidation
+  const secondNode = doc.body.children[1];
+  secondNode.remove();
+  const afterDetach = ctrl.collectSelectedTurns();
+  assert.equal(afterDetach.length, 1);
+  assert.equal(afterDetach[0].text, 'Pregunta A');
+
+  // SPA navigation pathname change must abort export/copy cleanly
+  win.location.pathname = '/app/chat-b';
+  const copiedAfterNav = await ctrl.copySelected();
+  assert.equal(copiedAfterNav, false);
+  assert.equal(ctrl.getState().active, false);
+  assert.equal(doc.head.querySelectorAll('[data-lossy-ui="true"]').length, 0);
+
+  // Unknown role must NOT be selected by Solo IA
+  assert.equal(selectorMod.inferTurnRole({ tagName: 'DIV', className: '', getAttribute: () => null }, 'gemini'), 'unknown');
+
+  // execCommand('copy') returning false must return false
+  win.location.pathname = '/app/chat-a';
+  win.navigator = {};
+  doc.execCommand = () => false;
+  const ctrl2 = selectorMod.createController(doc, win);
+  ctrl2.start();
+  ctrl2.selectAll();
+  const fallbackCopy = await ctrl2.copySelected();
+  assert.equal(fallbackCopy, false);
+  ctrl2.stop();
 });
 
 test('InPageSelector Gemini: detects user-query/model-response and multi_platform_adapter ignores data-lossy-ui nodes', () => {

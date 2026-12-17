@@ -53,12 +53,13 @@
   }
 
   function inferTurnRole(el, platform) {
-    if (!el) return 'assistant';
+    if (!el) return 'unknown';
     const tag = (el.tagName || '').toLowerCase();
     const cls = typeof el.className === 'string' ? el.className : '';
     const roleAttr = el.getAttribute && el.getAttribute('data-message-author-role');
     if (roleAttr === 'user') return 'user';
     if (roleAttr === 'assistant') return 'assistant';
+    if (roleAttr === 'system' || roleAttr === 'tool') return roleAttr;
 
     if (platform === 'chatgpt') {
       if (el.querySelector && el.querySelector('[data-message-author-role="user"]')) return 'user';
@@ -66,35 +67,41 @@
       const turnAttr = el.getAttribute && el.getAttribute('data-turn');
       if (turnAttr === 'user') return 'user';
       if (turnAttr === 'assistant') return 'assistant';
+      return 'unknown';
     }
     if (platform === 'gemini') {
       if (tag === 'user-query' || /\bquery-text\b/.test(cls)) return 'user';
-      return 'assistant';
+      if (tag === 'model-response' || /\bmodel-response-text\b/.test(cls)) return 'assistant';
+      return 'unknown';
     }
     if (platform === 'claude') {
       const tid = el.getAttribute && el.getAttribute('data-testid');
       if (tid === 'user-message') return 'user';
-      return 'assistant';
+      if (/\bfont-claude-(?:message|response)\b/.test(cls)) return 'assistant';
+      return 'unknown';
     }
-    return 'assistant';
+    return 'unknown';
+  }
+
+  function resolveDomMarkdownSerializer() {
+    const mp = (globalScope.Lossy && globalScope.Lossy.MultiPlatform) || globalScope.LossyMultiPlatform;
+    if (mp && typeof mp.serializeDomToMarkdown === 'function') return mp.serializeDomToMarkdown;
+    return null;
   }
 
   function extractCleanTurnText(el, platform) {
     if (!el) return '';
-    const adapter = globalScope.LossyMultiPlatform;
-    if (platform === 'gemini' && adapter && typeof adapter.htmlToMarkdown === 'function') {
-      const clone = el.cloneNode(true);
-      if (clone.querySelectorAll) {
-        clone.querySelectorAll(`[${UI_ATTR}="true"], .sr-only, button, .thoughts-container, .model-thoughts, model-thoughts`).forEach((n) => n.remove());
-      }
-      const md = String(adapter.htmlToMarkdown(clone) || '').trim();
+    const clone = el.cloneNode(true);
+    if (clone.querySelectorAll) {
+      clone.querySelectorAll(`[${UI_ATTR}="true"], .sr-only, script, style, button, .thoughts-container, .model-thoughts, model-thoughts`).forEach((n) => n.remove());
+    }
+
+    const serializer = resolveDomMarkdownSerializer();
+    if (serializer) {
+      const md = String(serializer(clone) || '').replace(/\n{3,}/g, '\n\n').trim();
       if (md) return md;
     }
 
-    const clone = el.cloneNode(true);
-    if (clone.querySelectorAll) {
-      clone.querySelectorAll(`[${UI_ATTR}="true"], .sr-only, script, style`).forEach((n) => n.remove());
-    }
     const raw = (clone.innerText || clone.textContent || '').replace(/\r\n/g, '\n');
     return raw.replace(/\n{3,}/g, '\n\n').trim();
   }
@@ -271,7 +278,7 @@
 
     function selectAssistantOnly() {
       state.selected.clear();
-      state.turns.filter((t) => t.role !== 'user').forEach((t) => state.selected.add(t.index));
+      state.turns.filter((t) => t.role === 'assistant').forEach((t) => state.selected.add(t.index));
       updateTurnVisuals();
     }
 
@@ -281,9 +288,32 @@
       updateTurnVisuals();
     }
 
+    function isTurnNodeLive(el) {
+      if (!el) return false;
+      if (el.isConnected === false) return false;
+      if (doc && doc.body && typeof doc.body.contains === 'function' && !doc.body.contains(el)) return false;
+      return true;
+    }
+
+    function isContextStillValid() {
+      if (!state.active) return false;
+      const nowPath = (win && win.location && win.location.pathname) || '';
+      if (nowPath !== state.pathname) {
+        stop();
+        return false;
+      }
+      return true;
+    }
+
     function collectSelectedTurns() {
-      return state.turns
-        .filter((t) => state.selected.has(t.index))
+      if (!isContextStillValid()) return [];
+      const liveTurns = state.turns.filter((t) => state.selected.has(t.index) && isTurnNodeLive(t.el));
+      if (liveTurns.length !== state.selected.size) {
+        // Drop detached/replaced nodes so stale DOM is never exported
+        state.selected = new Set(liveTurns.map((t) => t.index));
+        updateTurnVisuals();
+      }
+      return liveTurns
         .map((t) => ({
           index: t.index,
           role: t.role,
@@ -293,8 +323,12 @@
     }
 
     async function copySelected() {
+      if (!isContextStillValid()) return false;
       const turns = collectSelectedTurns();
-      if (turns.length === 0) return false;
+      if (turns.length === 0) {
+        flashDockNotice('Sin mensajes vigentes seleccionados');
+        return false;
+      }
       const md = buildSelectedMarkdown(turns, {
         title: (doc && doc.title) || 'Conversación seleccionada',
         platform: state.platform,
@@ -310,9 +344,13 @@
           ta.style.position = 'fixed';
           ta.style.opacity = '0';
           doc.body.appendChild(ta);
-          ta.select();
-          doc.execCommand('copy');
+          if (typeof ta.select === 'function') ta.select();
+          const execOk = Boolean(doc && typeof doc.execCommand === 'function' && doc.execCommand('copy'));
           ta.remove();
+          if (!execOk) {
+            flashDockNotice('No se pudo copiar al portapapeles');
+            return false;
+          }
         }
         flashDockNotice(`Copiados ${turns.length} mensajes`);
         return true;
@@ -323,8 +361,12 @@
     }
 
     function exportSelectedMarkdown() {
+      if (!isContextStillValid()) return false;
       const turns = collectSelectedTurns();
-      if (turns.length === 0) return false;
+      if (turns.length === 0) {
+        flashDockNotice('Sin mensajes vigentes seleccionados');
+        return false;
+      }
       const title = (doc && doc.title) || 'Conversación seleccionada';
       const md = buildSelectedMarkdown(turns, {
         title,
@@ -552,6 +594,10 @@
       }
       if (state.dockHost && state.dockHost.remove) {
         state.dockHost.remove();
+      }
+      const styleEl = doc && typeof doc.getElementById === 'function' ? doc.getElementById(STYLE_ID) : null;
+      if (styleEl && styleEl.remove) {
+        styleEl.remove();
       }
       state.turns = [];
       state.selected.clear();

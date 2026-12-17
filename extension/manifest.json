@@ -44,6 +44,7 @@
         "src/platforms/chatgpt/chatgpt_assets.js",
         "src/platforms/chatgpt/structured/chatgpt_structured_acquisition.js",
         "src/content/content_script.js",
+        "src/platforms/multi_platform_adapter.js",
         "src/content/inpage_selector.js"
       ],
       "run_at": "document_idle"
