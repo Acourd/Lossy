@@ -193,7 +193,7 @@
       '    <w:rPr>\n' +
       '      <w:b/>\n' +
       '      <w:sz w:val="40"/>\n' + // 20pt
-      '      <w:color w:val="111827"/>\n' +
+      '      <w:color w:val="111214"/>\n' +
       '    </w:rPr>\n' +
       '    <w:pPr>\n' +
       '      <w:spacing w:before="120" w:after="180"/>\n' +
@@ -204,7 +204,7 @@
       '    <w:rPr>\n' +
       '      <w:b/>\n' +
       '      <w:sz w:val="24"/>\n' + // 12pt
-      '      <w:color w:val="1D4ED8"/>\n' + // Azul
+      '      <w:color w:val="4D5058"/>\n' + // Grafito neutro usuario
       '    </w:rPr>\n' +
       '    <w:pPr>\n' +
       '      <w:spacing w:before="240" w:after="80"/>\n' +
@@ -215,7 +215,7 @@
       '    <w:rPr>\n' +
       '      <w:b/>\n' +
       '      <w:sz w:val="24"/>\n' + // 12pt
-      '      <w:color w:val="059669"/>\n' + // Verde esmeralda
+      '      <w:color w:val="111214"/>\n' + // Obsidiana neutro asistente
       '    </w:rPr>\n' +
       '    <w:pPr>\n' +
       '      <w:spacing w:before="240" w:after="80"/>\n' +

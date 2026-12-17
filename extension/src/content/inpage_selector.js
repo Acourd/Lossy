@@ -28,11 +28,12 @@
     let nodes = [];
 
     if (plat === 'chatgpt') {
-      const articles = Array.from(doc.querySelectorAll('article[data-testid^="conversation-turn-"]'));
-      if (articles.length > 0) {
-        nodes = articles;
+      const turns = Array.from(doc.querySelectorAll('article[data-testid^="conversation-turn-"], section[data-testid^="conversation-turn-"]'));
+      if (turns.length > 0) {
+        nodes = turns;
       } else {
-        nodes = Array.from(doc.querySelectorAll('[data-message-author-role]'));
+        const byRole = Array.from(doc.querySelectorAll('[data-message-author-role]'));
+        nodes = byRole.length > 0 ? byRole : Array.from(doc.querySelectorAll('[data-turn-id]'));
       }
     } else if (plat === 'gemini') {
       const primary = Array.from(doc.querySelectorAll('user-query, model-response'));
@@ -167,6 +168,7 @@
       style.textContent = `
         .${TURN_HOST_CLASS} {
           position: relative !important;
+          padding-bottom: 44px !important;
           transition: outline-color 160ms ease, background-color 160ms ease !important;
           border-radius: 14px !important;
         }
@@ -177,7 +179,7 @@
         }
         .${CHECK_CLASS} {
           position: absolute !important;
-          top: 10px !important;
+          bottom: 8px !important;
           right: 12px !important;
           z-index: 40 !important;
           display: inline-flex !important;
@@ -654,8 +656,9 @@
     };
   }
 
-  // Auto-bind runtime listener inside browser tabs
-  if (typeof globalScope.window !== 'undefined' && typeof globalScope.document !== 'undefined') {
+  // Auto-bind runtime listener inside browser tabs (idempotent across programmatic re-injection)
+  if (typeof globalScope.window !== 'undefined' && typeof globalScope.document !== 'undefined' && !globalScope.__lossyInPageSelectorBound) {
+    globalScope.__lossyInPageSelectorBound = true;
     const controller = createController(globalScope.document, globalScope.window);
     globalScope.__lossyInPageSelectorController = controller;
 

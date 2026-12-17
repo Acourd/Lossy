@@ -308,4 +308,28 @@ test('Manifest MV3 and Popup wire inpage_selector.js with zero inline handlers a
 
   const selectorSrc = fs.readFileSync(path.join(__dirname, '../../extension/src/content/inpage_selector.js'), 'utf8');
   assert.ok(!/\bonclick\s*=|\bonerror\s*=/i.test(selectorSrc), 'Strict CSP: zero inline event handlers');
+  assert.ok(selectorSrc.includes('bottom: 8px !important;'), 'Check button must be positioned at the bottom of messages');
+  assert.ok(selectorSrc.includes('padding-bottom: 44px !important;'), 'Turn host must reserve bottom clearance while active');
+  assert.ok(selectorSrc.includes('__lossyInPageSelectorBound'), 'Runtime listener must guard against duplicate injection');
+  assert.ok(selectorSrc.includes('section[data-testid^="conversation-turn-"]'), 'ChatGPT selector must include section turns');
+
+  const popupJs = fs.readFileSync(path.join(__dirname, '../../extension/src/popup/popup.js'), 'utf8');
+  assert.ok(popupJs.includes('chrome.scripting.executeScript'), 'Popup must support programmatic injection fallback on active AI tabs');
+});
+
+test('Document Studio, PDF print CSS, HTML archive, and DOCX use neutral Crystal Obsidian / Alabaster identity with light toggle', () => {
+  const docHtml = fs.readFileSync(path.join(__dirname, '../../extension/src/documents/document.html'), 'utf8');
+  const docCss = fs.readFileSync(path.join(__dirname, '../../extension/src/documents/document.css'), 'utf8');
+  const docJs = fs.readFileSync(path.join(__dirname, '../../extension/src/documents/document.js'), 'utf8');
+  const docModel = fs.readFileSync(path.join(__dirname, '../../extension/src/core/portability/document_model.js'), 'utf8');
+  const htmlBuilder = fs.readFileSync(path.join(__dirname, '../../extension/src/core/portability/html_builder.js'), 'utf8');
+  const docxBuilder = fs.readFileSync(path.join(__dirname, '../../extension/src/core/portability/docx_builder.js'), 'utf8');
+
+  assert.ok(docHtml.includes('id="btn-studio-theme"'), 'Document Studio must expose visible theme toggle');
+  assert.ok(docCss.includes('body.theme-light'), 'Document Studio CSS must define light mode');
+  assert.ok(docJs.includes('lossy_studio_theme'), 'Document Studio JS must persist theme preference');
+  assert.ok(!docCss.includes('#245f4c'), 'Document Studio CSS must not retain legacy green accent');
+  assert.ok(!docModel.includes('#245d4d'), 'PDF print CSS must not retain legacy green accent');
+  assert.ok(!htmlBuilder.includes('#a8dfcb') && !htmlBuilder.includes('#245f49'), 'HTML archive must not retain legacy green accents');
+  assert.ok(!docxBuilder.includes('059669'), 'DOCX assistant role header must not retain legacy emerald green');
 });

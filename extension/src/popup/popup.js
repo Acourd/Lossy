@@ -551,13 +551,33 @@ function initPopup() {
   if (btnInpageSelect) {
     btnInpageSelect.addEventListener('click', () => {
       if (!currentTab || !currentTab.id) return;
-      chrome.tabs.sendMessage(currentTab.id, { action: 'TOGGLE_INPAGE_SELECTION' }, (res) => {
-        const err = chrome.runtime.lastError;
+      const tabId = currentTab.id;
+      const handleToggleResult = (res, err) => {
         if (err || !res || res.error === 'NO_TURNS_VISIBLE') {
           showFeedback('Abre una conversación activa en ChatGPT o Gemini para seleccionar mensajes.', true);
           return;
         }
         window.close();
+      };
+      chrome.tabs.sendMessage(tabId, { action: 'TOGGLE_INPAGE_SELECTION' }, (res) => {
+        const err = chrome.runtime.lastError;
+        if (err && chrome.scripting && typeof chrome.scripting.executeScript === 'function') {
+          chrome.scripting.executeScript(
+            { target: { tabId }, files: ['src/platforms/multi_platform_adapter.js', 'src/content/inpage_selector.js'] },
+            () => {
+              const injectErr = chrome.runtime.lastError;
+              if (injectErr) {
+                handleToggleResult(null, injectErr);
+                return;
+              }
+              chrome.tabs.sendMessage(tabId, { action: 'TOGGLE_INPAGE_SELECTION' }, (retryRes) => {
+                handleToggleResult(retryRes, chrome.runtime.lastError);
+              });
+            }
+          );
+          return;
+        }
+        handleToggleResult(res, err);
       });
     });
   }

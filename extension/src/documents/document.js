@@ -40,6 +40,10 @@
   }catch(error){status(error.message,'error');buttons(Boolean(prepared));}
  }
  $('btn-print').addEventListener('click',async()=>{try{await latest();const frame=$('document-preview');await frame.contentDocument.fonts.ready;await Promise.all([...frame.contentDocument.images].map(image=>image.decode().catch(()=>{throw Error('No se pudo preparar una imagen para imprimir');})));frame.contentWindow.focus();frame.contentWindow.print();status('Se abrió la impresión del navegador. Elige «Guardar como PDF». Puedes cancelar sin modificar tus fuentes.');}catch(error){status(error.message,'error');}});
+ const themeBtn=$('btn-studio-theme'),themeLabel=$('studio-theme-label');
+ function applyStudioTheme(mode){const isLight=mode==='light';document.body.classList.toggle('theme-light',isLight);if(themeBtn)themeBtn.setAttribute('aria-pressed',String(isLight));if(themeLabel)themeLabel.textContent=isLight?'Modo oscuro':'Modo claro';}
+ try{applyStudioTheme(localStorage.getItem('lossy_studio_theme')||'dark');}catch(_){applyStudioTheme('dark');}
+ if(themeBtn){themeBtn.addEventListener('click',()=>{const next=document.body.classList.contains('theme-light')?'dark':'light';applyStudioTheme(next);try{localStorage.setItem('lossy_studio_theme',next);}catch(_){}});}
  $('btn-markdown-zip').addEventListener('click',()=>markdown('package'));$('btn-markdown-single').addEventListener('click',()=>markdown('embed'));
  for(const id of controls)$(id).addEventListener('input',schedule);
  $('btn-select-all').addEventListener('click',()=>{entities.forEach(entity=>model.messagesFor(entity).forEach((_message,index)=>selected.add(model.keyFor(entity,index))));renderChoices();schedule();});$('btn-select-none').addEventListener('click',()=>{selected.clear();renderChoices();schedule();});
