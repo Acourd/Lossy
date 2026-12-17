@@ -332,8 +332,44 @@ test('InPageSelector mixed ChatGPT DOM: union selector keeps sibling role turn w
 
   const turns = selectorMod.findTurnElements(doc, 'chatgpt');
   assert.equal(turns.length, 2, 'Union selector must include sibling role-only turn and deduplicate nested child');
+  assert.equal(turns[0], doc.body.children[0], 'First surviving node must be the outer section turn');
+  assert.equal(turns[1], doc.body.children[1], 'Second surviving node must be the sibling role-only turn');
   assert.equal(selectorMod.inferTurnRole(turns[0], 'chatgpt'), 'user');
   assert.equal(selectorMod.inferTurnRole(turns[1], 'chatgpt'), 'assistant');
+
+  // Shared outer [data-turn-id] wrapper enclosing two distinct conversation-turn articles must NOT merge them
+  const { doc: wrapDoc, win: wrapWin } = createMiniDom('https://chatgpt.com/c/wrapped-dom-1', 'Wrapped ChatGPT DOM', []);
+  const wrapper = wrapDoc.createElement('div');
+  wrapper.setAttribute('data-turn-id', 'group-wrapper-1');
+  const artUser = wrapDoc.createElement('article');
+  artUser.setAttribute('data-testid', 'conversation-turn-1');
+  artUser.setAttribute('data-turn', 'user');
+  artUser.textContent = 'User question inside wrapper';
+  const innerUserRole = wrapDoc.createElement('div');
+  innerUserRole.setAttribute('data-message-author-role', 'user');
+  innerUserRole.textContent = 'User question inside wrapper';
+  artUser.appendChild(innerUserRole);
+  const artAi = wrapDoc.createElement('article');
+  artAi.setAttribute('data-testid', 'conversation-turn-2');
+  artAi.setAttribute('data-turn', 'assistant');
+  artAi.textContent = 'Assistant answer inside wrapper';
+  const innerAiRole = wrapDoc.createElement('div');
+  innerAiRole.setAttribute('data-message-author-role', 'assistant');
+  innerAiRole.textContent = 'Assistant answer inside wrapper';
+  artAi.appendChild(innerAiRole);
+  wrapper.appendChild(artUser);
+  wrapper.appendChild(artAi);
+  wrapDoc.body.appendChild(wrapper);
+
+  const unwrappedTurns = selectorMod.findTurnElements(wrapDoc, 'chatgpt');
+  assert.equal(unwrappedTurns.length, 2, 'Multi-turn [data-turn-id] wrapper must be dropped in favor of its two inner turns');
+  assert.equal(unwrappedTurns[0], artUser);
+  assert.equal(unwrappedTurns[1], artAi);
+  const wrapCtrl = selectorMod.createController(wrapDoc, wrapWin);
+  wrapCtrl.start();
+  wrapCtrl.selectAssistantOnly();
+  assert.deepEqual(wrapCtrl.getState().selectedIndices, [1], 'Solo IA must preserve assistant turn inside shared wrapper');
+  wrapCtrl.stop();
 
   // Verify bottom CSS injection on start() and idempotent double-start
   const ctrl = selectorMod.createController(doc, win);

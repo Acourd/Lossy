@@ -42,11 +42,16 @@
       nodes = Array.from(doc.querySelectorAll('[data-testid="user-message"], .font-claude-message, .font-claude-response'));
     }
 
-    // Deduplicate nested nodes (keep outermost turn container)
-    return nodes.filter((el) => {
-      if (!el || (el.getAttribute && el.getAttribute(UI_ATTR) === 'true')) return false;
-      return !nodes.some((other) => other !== el && typeof other.contains === 'function' && other.contains(el));
+    // Filter out Lossy UI, drop multi-turn wrappers enclosing 2+ disjoint turn candidates,
+    // then keep the outermost single-turn container so nested role nodes never duplicate.
+    const valid = nodes.filter((el) => el && !(el.getAttribute && el.getAttribute(UI_ATTR) === 'true'));
+    const singleTurnCandidates = valid.filter((el) => {
+      const descendants = valid.filter((other) => other !== el && typeof el.contains === 'function' && el.contains(other));
+      if (descendants.length < 2) return true;
+      const topDescendants = descendants.filter((d) => !descendants.some((o) => o !== d && typeof o.contains === 'function' && o.contains(d)));
+      return topDescendants.length < 2;
     });
+    return singleTurnCandidates.filter((el) => !singleTurnCandidates.some((other) => other !== el && typeof other.contains === 'function' && other.contains(el)));
   }
 
   function inferTurnRole(el, platform) {
