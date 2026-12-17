@@ -371,6 +371,45 @@ test('InPageSelector mixed ChatGPT DOM: union selector keeps sibling role turn w
   assert.deepEqual(wrapCtrl.getState().selectedIndices, [1], 'Solo IA must preserve assistant turn inside shared wrapper');
   wrapCtrl.stop();
 
+  // Nested wrappers A -> B -> [user, assistant] must drop BOTH A and B without merging turns
+  const { doc: nestedWrapDoc } = createMiniDom('https://chatgpt.com/c/nested-wrap-1', 'Nested Wrappers', []);
+  const wrapA = nestedWrapDoc.createElement('div');
+  wrapA.setAttribute('data-turn-id', 'outer-a');
+  const wrapB = nestedWrapDoc.createElement('div');
+  wrapB.setAttribute('data-turn-id', 'inner-b');
+  const nUser = nestedWrapDoc.createElement('div');
+  nUser.setAttribute('data-message-author-role', 'user');
+  nUser.textContent = 'Nested user prompt';
+  const nAi = nestedWrapDoc.createElement('div');
+  nAi.setAttribute('data-message-author-role', 'assistant');
+  nAi.textContent = 'Nested assistant answer';
+  wrapB.appendChild(nUser);
+  wrapB.appendChild(nAi);
+  wrapA.appendChild(wrapB);
+  nestedWrapDoc.body.appendChild(wrapA);
+  const nestedTurns = selectorMod.findTurnElements(nestedWrapDoc, 'chatgpt');
+  assert.equal(nestedTurns.length, 2, 'Both nested multi-role wrappers A and B must be dropped');
+  assert.equal(nestedTurns[0], nUser);
+  assert.equal(nestedTurns[1], nAi);
+
+  // Fragmented single assistant turn: <article> with two sibling [data-message-author-role="assistant"] must remain 1 atomic turn
+  const { doc: fragDoc } = createMiniDom('https://chatgpt.com/c/frag-turn-1', 'Fragmented Turn', []);
+  const fragArt = fragDoc.createElement('article');
+  fragArt.setAttribute('data-testid', 'conversation-turn-2');
+  fragArt.setAttribute('data-turn', 'assistant');
+  const frag1 = fragDoc.createElement('div');
+  frag1.setAttribute('data-message-author-role', 'assistant');
+  frag1.textContent = 'Part 1 of assistant reply';
+  const frag2 = fragDoc.createElement('div');
+  frag2.setAttribute('data-message-author-role', 'assistant');
+  frag2.textContent = 'Part 2 of assistant reply';
+  fragArt.appendChild(frag1);
+  fragArt.appendChild(frag2);
+  fragDoc.body.appendChild(fragArt);
+  const fragTurns = selectorMod.findTurnElements(fragDoc, 'chatgpt');
+  assert.equal(fragTurns.length, 1, 'Explicit turn article with two sibling assistant fragments must remain 1 atomic turn');
+  assert.equal(fragTurns[0], fragArt);
+
   // Verify bottom CSS injection on start() and idempotent double-start
   const ctrl = selectorMod.createController(doc, win);
   const first = ctrl.start();

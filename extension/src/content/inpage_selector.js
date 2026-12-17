@@ -42,14 +42,25 @@
       nodes = Array.from(doc.querySelectorAll('[data-testid="user-message"], .font-claude-message, .font-claude-response'));
     }
 
-    // Filter out Lossy UI, drop multi-turn wrappers enclosing 2+ disjoint turn candidates,
-    // then keep the outermost single-turn container so nested role nodes never duplicate.
+    // Filter out Lossy UI, drop multi-turn wrappers (including nested wrappers) while keeping
+    // explicit conversation-turn articles/sections atomic even when they contain multiple fragments.
     const valid = nodes.filter((el) => el && !(el.getAttribute && el.getAttribute(UI_ATTR) === 'true'));
+    const isExplicitChatGptTurn = (el) => {
+      if (plat !== 'chatgpt' || !el || typeof el.getAttribute !== 'function') return false;
+      const tag = (el.tagName || '').toLowerCase();
+      const tid = el.getAttribute('data-testid') || '';
+      return (tag === 'article' || tag === 'section') && tid.startsWith('conversation-turn-');
+    };
     const singleTurnCandidates = valid.filter((el) => {
+      if (isExplicitChatGptTurn(el)) return true;
       const descendants = valid.filter((other) => other !== el && typeof el.contains === 'function' && el.contains(other));
-      if (descendants.length < 2) return true;
-      const topDescendants = descendants.filter((d) => !descendants.some((o) => o !== d && typeof o.contains === 'function' && o.contains(d)));
-      return topDescendants.length < 2;
+      if (descendants.length === 0) return true;
+      if (plat === 'chatgpt') {
+        if (descendants.some(isExplicitChatGptTurn)) return false;
+        const roles = new Set(descendants.map((d) => inferTurnRole(d, plat)).filter((r) => r !== 'unknown'));
+        if (roles.size >= 2) return false;
+      }
+      return true;
     });
     return singleTurnCandidates.filter((el) => !singleTurnCandidates.some((other) => other !== el && typeof other.contains === 'function' && other.contains(el)));
   }
