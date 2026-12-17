@@ -187,6 +187,7 @@ function initPopup() {
 
   // Botones de Acción
   const btnOpenWorkspace = document.getElementById('btn-open-workspace');
+  const btnInpageSelect = document.getElementById('btn-inpage-select');
   const btnExportMd = document.getElementById('btn-export-md');
   const btnExportJson = document.getElementById('btn-export-json');
   const btnPopupExport = document.getElementById('btn-popup-export');
@@ -534,15 +535,31 @@ function initPopup() {
         disableActions();
       }
 
+      if (btnInpageSelect) btnInpageSelect.disabled = false;
       await updateLibraryStats();
 
     } catch (err) {
+      if (btnInpageSelect) btnInpageSelect.disabled = true;
       setStatus('error', 'Error en detección pasiva', err.message);
       hideStatusAction();
       convCard.classList.add('hidden');
       disableActions();
       await updateLibraryStats();
     }
+  }
+
+  if (btnInpageSelect) {
+    btnInpageSelect.addEventListener('click', () => {
+      if (!currentTab || !currentTab.id) return;
+      chrome.tabs.sendMessage(currentTab.id, { action: 'TOGGLE_INPAGE_SELECTION' }, (res) => {
+        const err = chrome.runtime.lastError;
+        if (err || !res || res.error === 'NO_TURNS_VISIBLE') {
+          showFeedback('Abre una conversación activa en ChatGPT o Gemini para seleccionar mensajes.', true);
+          return;
+        }
+        window.close();
+      });
+    });
   }
 
   /**

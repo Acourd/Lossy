@@ -147,6 +147,7 @@
   function serializeDomToMarkdown(node) {
     if (!node) return '';
     if (node.nodeType === 3) return node.textContent || '';
+    if (node.getAttribute && node.getAttribute('data-lossy-ui') === 'true') return '';
     if (isIgnoredUiNode(node)) return '';
 
     const tag = (node.tagName || '').toLowerCase();

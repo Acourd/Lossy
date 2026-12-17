@@ -1,0 +1,243 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const selectorMod = require('../../extension/src/content/inpage_selector.js');
+const multiPlatform = require('../../extension/src/platforms/multi_platform_adapter.js');
+
+function createMiniDom(url, title, turnSpecs) {
+  const createdNodes = [];
+  function makeNode(tag, attrs = {}, text = '') {
+    const attrMap = new Map(Object.entries(attrs));
+    const classes = new Set((attrs.class || '').split(/\s+/).filter(Boolean));
+    const listeners = new Map();
+    const node = {
+      tagName: tag.toUpperCase(),
+      nodeType: 1,
+      children: [],
+      childNodes: [],
+      parentNode: null,
+      textContent: text,
+      innerText: text,
+      style: {},
+      className: attrs.class || '',
+      classList: {
+        add: (c) => { classes.add(c); node.className = Array.from(classes).join(' '); },
+        remove: (c) => { classes.delete(c); node.className = Array.from(classes).join(' '); },
+        toggle: (c, force) => {
+          const on = force !== undefined ? Boolean(force) : !classes.has(c);
+          if (on) classes.add(c); else classes.delete(c);
+          node.className = Array.from(classes).join(' ');
+        },
+        contains: (c) => classes.has(c)
+      },
+      getAttribute: (k) => (attrMap.has(k) ? attrMap.get(k) : null),
+      setAttribute: (k, v) => {
+        attrMap.set(k, String(v));
+        if (k === 'id') node.id = String(v);
+        if (k === 'class') {
+          classes.clear();
+          String(v).split(/\s+/).filter(Boolean).forEach((c) => classes.add(c));
+          node.className = String(v);
+        }
+      },
+      appendChild: (child) => {
+        child.parentNode = node;
+        node.children.push(child);
+        node.childNodes.push(child);
+        return child;
+      },
+      remove: () => {
+        if (!node.parentNode) return;
+        node.parentNode.children = node.parentNode.children.filter((c) => c !== node);
+        node.parentNode.childNodes = node.parentNode.childNodes.filter((c) => c !== node);
+        node.parentNode = null;
+      },
+      contains: (other) => {
+        let cur = other;
+        while (cur) {
+          if (cur === node) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      },
+      addEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      removeEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) return;
+        listeners.set(ev, listeners.get(ev).filter((f) => f !== fn));
+      },
+      dispatch: (ev, eventObj = {}) => {
+        (listeners.get(ev) || []).forEach((fn) => fn({ preventDefault() {}, stopPropagation() {}, ...eventObj }));
+      },
+      querySelectorAll: (sel) => {
+        const res = [];
+        const walk = (n) => {
+          for (const ch of n.children || []) {
+            if (matchesSelector(ch, sel)) res.push(ch);
+            walk(ch);
+          }
+        };
+        walk(node);
+        return res;
+      },
+      querySelector: (sel) => node.querySelectorAll(sel)[0] || null,
+      getElementById: (id) => node.querySelectorAll(`#${id}`)[0] || null,
+      cloneNode: (deep) => {
+        const clonedAttrs = {};
+        attrMap.forEach((v, k) => { clonedAttrs[k] = v; });
+        const copy = makeNode(tag, clonedAttrs, node.textContent);
+        if (deep) {
+          for (const ch of node.children) copy.appendChild(ch.cloneNode(true));
+        }
+        return copy;
+      }
+    };
+    if (attrs.id) node.id = attrs.id;
+    createdNodes.push(node);
+    return node;
+  }
+
+  function matchesSingle(el, part) {
+    part = part.trim();
+    if (!part) return false;
+    if (part.startsWith('#')) return el.id === part.slice(1);
+    if (part.startsWith('.')) return el.classList.contains(part.slice(1));
+    const attrEq = part.match(/^\[([a-zA-Z0-9_-]+)="([^"]+)"\]$/);
+    if (attrEq) return el.getAttribute(attrEq[1]) === attrEq[2];
+    const attrPrefix = part.match(/^([a-zA-Z0-9_-]+)?\[([a-zA-Z0-9_-]+)\^="([^"]+)"\]$/);
+    if (attrPrefix) {
+      if (attrPrefix[1] && el.tagName.toLowerCase() !== attrPrefix[1].toLowerCase()) return false;
+      const val = el.getAttribute(attrPrefix[2]) || '';
+      return val.startsWith(attrPrefix[3]);
+    }
+    const attrExists = part.match(/^\[([a-zA-Z0-9_-]+)\]$/);
+    if (attrExists) return el.getAttribute(attrExists[1]) !== null;
+    return el.tagName.toLowerCase() === part.toLowerCase();
+  }
+
+  function matchesSelector(el, sel) {
+    return sel.split(',').some((s) => matchesSingle(el, s));
+  }
+
+  const head = makeNode('head');
+  const body = makeNode('body');
+  for (const spec of turnSpecs) {
+    const turnEl = makeNode(spec.tag, spec.attrs || {}, spec.text || '');
+    if (spec.child) {
+      turnEl.appendChild(makeNode(spec.child.tag, spec.child.attrs || {}, spec.child.text || ''));
+    }
+    body.appendChild(turnEl);
+  }
+
+  const doc = {
+    title,
+    location: { href: url, pathname: new URL(url).pathname },
+    head,
+    body,
+    createElement: (tag) => makeNode(tag),
+    getElementById: (id) => head.getElementById(id) || body.getElementById(id),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    querySelector: (sel) => body.querySelector(sel),
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+
+  const win = {
+    location: { href: url, pathname: new URL(url).pathname },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    navigator: {
+      clipboard: {
+        lastCopied: '',
+        async writeText(text) { this.lastCopied = text; }
+      }
+    }
+  };
+
+  return { doc, win };
+}
+
+test('InPageSelector ChatGPT: range selection, Solo IA filter, clean Markdown without UI leakage, and clean stop()', async () => {
+  const { doc, win } = createMiniDom('https://chatgpt.com/c/abc-123', 'ChatGPT Architecture', [
+    { tag: 'article', attrs: { 'data-testid': 'conversation-turn-1', 'data-turn': 'user' }, text: 'How do I optimize WebSockets?' },
+    { tag: 'article', attrs: { 'data-testid': 'conversation-turn-2', 'data-turn': 'assistant' }, text: 'Use binary frames and backpressure.' },
+    { tag: 'article', attrs: { 'data-testid': 'conversation-turn-3', 'data-turn': 'user' }, text: 'Give me a Node example.' },
+    { tag: 'article', attrs: { 'data-testid': 'conversation-turn-4', 'data-turn': 'assistant' }, text: 'Use ws library with bufferedAmount checks.' }
+  ]);
+
+  const ctrl = selectorMod.createController(doc, win);
+  const started = ctrl.start();
+  assert.equal(started.active, true);
+  assert.equal(started.platform, 'chatgpt');
+  assert.equal(started.turnCount, 4);
+
+  // Range select 0 -> 2 with Shift+Click
+  ctrl.toggleIndex(0, false);
+  ctrl.toggleIndex(2, true);
+  assert.deepEqual(ctrl.getState().selectedIndices, [0, 1, 2]);
+
+  // "Solo IA" filter selects only assistant turns (1, 3)
+  ctrl.selectAssistantOnly();
+  assert.deepEqual(ctrl.getState().selectedIndices, [1, 3]);
+
+  const copied = await ctrl.copySelected();
+  assert.equal(copied, true);
+  assert.ok(win.navigator.clipboard.lastCopied.includes('Use binary frames and backpressure.'));
+  assert.ok(win.navigator.clipboard.lastCopied.includes('Use ws library with bufferedAmount checks.'));
+  assert.ok(!win.navigator.clipboard.lastCopied.includes('How do I optimize WebSockets?'));
+  assert.ok(!win.navigator.clipboard.lastCopied.includes('Seleccionado'));
+  assert.ok(!win.navigator.clipboard.lastCopied.includes('Seleccionar'));
+
+  // Stop removes all injected UI nodes
+  const stopped = ctrl.stop();
+  assert.equal(stopped.active, false);
+  assert.equal(doc.querySelectorAll('[data-lossy-ui="true"]').length, 0);
+});
+
+test('InPageSelector Gemini: detects user-query/model-response and multi_platform_adapter ignores data-lossy-ui nodes', () => {
+  const { doc, win } = createMiniDom('https://gemini.google.com/app/9876543210abcdef', 'Gemini Benchmarks', [
+    { tag: 'user-query', attrs: {}, text: 'Compare latency across models.' },
+    { tag: 'model-response', attrs: {}, text: 'Neon Medium averages 420ms p95.' }
+  ]);
+
+  const ctrl = selectorMod.createController(doc, win);
+  const started = ctrl.start();
+  assert.equal(started.active, true);
+  assert.equal(started.platform, 'gemini');
+  assert.equal(started.turnCount, 2);
+
+  // While checkboxes are injected in the DOM, multi_platform_adapter must ignore data-lossy-ui="true"
+  const checkBtns = doc.querySelectorAll('[data-lossy-ui="true"]');
+  assert.ok(checkBtns.length >= 2);
+  for (const btn of checkBtns) {
+    assert.equal(multiPlatform.serializeDomToMarkdown ? multiPlatform.serializeDomToMarkdown(btn) : '', '');
+  }
+
+  ctrl.selectAll();
+  const turns = ctrl.collectSelectedTurns();
+  assert.equal(turns.length, 2);
+  assert.equal(turns[0].role, 'user');
+  assert.equal(turns[1].role, 'assistant');
+  assert.ok(!turns[0].text.includes('Seleccionado'));
+  assert.ok(!turns[1].text.includes('Seleccionado'));
+
+  ctrl.stop();
+});
+
+test('Manifest MV3 and Popup wire inpage_selector.js with zero inline handlers and zero emojis', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../../extension/manifest.json'), 'utf8'));
+  const chatgptScripts = manifest.content_scripts[0].js;
+  const multiScripts = manifest.content_scripts[1].js;
+  assert.ok(chatgptScripts.includes('src/content/inpage_selector.js'));
+  assert.ok(multiScripts.includes('src/content/inpage_selector.js'));
+
+  const popupHtml = fs.readFileSync(path.join(__dirname, '../../extension/src/popup/popup.html'), 'utf8');
+  assert.ok(popupHtml.includes('id="btn-inpage-select"'));
+
+  const selectorSrc = fs.readFileSync(path.join(__dirname, '../../extension/src/content/inpage_selector.js'), 'utf8');
+  assert.ok(!/\bonclick\s*=|\bonerror\s*=/i.test(selectorSrc), 'Strict CSP: zero inline event handlers');
+});

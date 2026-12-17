@@ -675,6 +675,9 @@
           }
         });
 
+        if (clone && typeof clone.querySelectorAll === 'function') {
+          clone.querySelectorAll('[data-lossy-ui="true"]').forEach(n => n.remove());
+        }
         let text = cleanText(messageDomText(clone));
         text = text.replace(/File\s+([a-zA-Z0-9_\-]{8,})/g, '[Archivo adjunto: $1]');
 
@@ -740,7 +743,10 @@
 
           const attachments = extractTurnAttachments(clone, msgId);
 
-          let text = cleanText(messageDomText(clone));
+          if (clone && typeof clone.querySelectorAll === 'function') {
+          clone.querySelectorAll('[data-lossy-ui="true"]').forEach(n => n.remove());
+        }
+        let text = cleanText(messageDomText(clone));
           text = text.replace(/File\s+([a-zA-Z0-9_\-]{8,})/g, '[Archivo adjunto: $1]');
 
           if (text.length > 0 || attachments.length > 0) {
