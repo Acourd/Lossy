@@ -47,8 +47,9 @@
     const valid = nodes.filter((el) => el && !(el.getAttribute && el.getAttribute(UI_ATTR) === 'true'));
     const isExplicitChatGptTurn = (el) => {
       if (plat !== 'chatgpt' || !el || typeof el.getAttribute !== 'function') return false;
+      const tag = (el.tagName || '').toLowerCase();
       const tid = el.getAttribute('data-testid') || '';
-      return tid.startsWith('conversation-turn-');
+      return (tag === 'article' || tag === 'section') && tid.startsWith('conversation-turn-');
     };
     const singleTurnCandidates = valid.filter((el) => {
       if (isExplicitChatGptTurn(el)) return true;

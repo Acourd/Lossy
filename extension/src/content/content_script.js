@@ -638,33 +638,37 @@
           img.parentNode.replaceChild(mdImgNode, img);
         }
       });
-      if (clone && typeof clone.querySelectorAll === 'function') {
-        clone.querySelectorAll('canvas').forEach((canvas, cIdx) => {
-          try {
-            const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
-            const w = Number(canvas.getAttribute?.('width')) || canvas.width || (rect ? rect.width : 0) || 0;
-            const h = Number(canvas.getAttribute?.('height')) || canvas.height || (rect ? rect.height : 0) || 0;
-            if (w < 80 || h < 60 || typeof canvas.toDataURL !== 'function') return;
-            const dataUri = canvas.toDataURL('image/png');
-            if (!dataUri || dataUri === 'data:,') return;
-            const attId = `dom_att_canvas_${stableHash(`${msgIdSeed || ''}|canvas|${cIdx}|${w}x${h}`)}`;
-            attachments.push({
-              id: attId,
-              assetId: attId,
-              name: `chatgpt_chart_${cIdx + 1}.png`,
-              filename: `chatgpt_chart_${cIdx + 1}.png`,
-              mimeType: 'image/png',
-              kind: 'image',
-              sourceType: 'dom-canvas',
-              sourceURL: null,
-              url: null,
-              dataURI: dataUri,
-              availability: 'embedded'
-            });
-          } catch (_) {}
-        });
-      }
       return attachments;
+    };
+
+    const extractLiveCanvasAttachments = (liveNode, msgIdSeed) => {
+      const canvasAttachments = [];
+      if (!liveNode || typeof liveNode.querySelectorAll !== 'function') return canvasAttachments;
+      liveNode.querySelectorAll('canvas').forEach((canvas, cIdx) => {
+        try {
+          const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+          const w = Number(canvas.getAttribute?.('width')) || canvas.width || (rect ? rect.width : 0) || 0;
+          const h = Number(canvas.getAttribute?.('height')) || canvas.height || (rect ? rect.height : 0) || 0;
+          if (w < 80 || h < 60 || typeof canvas.toDataURL !== 'function') return;
+          const dataUri = canvas.toDataURL('image/png');
+          if (!dataUri || dataUri === 'data:,') return;
+          const attId = `dom_att_canvas_${stableHash(`${msgIdSeed || ''}|canvas|${cIdx}|${w}x${h}`)}`;
+          canvasAttachments.push({
+            id: attId,
+            assetId: attId,
+            name: `chatgpt_chart_${cIdx + 1}.png`,
+            filename: `chatgpt_chart_${cIdx + 1}.png`,
+            mimeType: 'image/png',
+            kind: 'image',
+            sourceType: 'dom-canvas',
+            sourceURL: null,
+            url: null,
+            dataURI: dataUri,
+            availability: 'embedded'
+          });
+        } catch (_) {}
+      });
+      return canvasAttachments;
     };
 
     // Enfoque 1 (Prioridad estructural): data-message-author-role
@@ -676,9 +680,10 @@
         const msgId = node.getAttribute('data-message-id') || undefined;
         const textContainer = node.querySelector('.markdown') || node.querySelector('.whitespace-pre-wrap') || node;
 
-        // Extract images from the FULL turn node so sibling <img> elements outside .markdown are never lost
+        // Extract images from the FULL turn node and live <canvas> bitmaps BEFORE cloning (cloneNode drops canvas pixels)
+        const liveCanvases = extractLiveCanvasAttachments(node, msgId);
         const fullTurnClone = cleanMessageDom(node.cloneNode(true));
-        const attachments = extractTurnAttachments(fullTurnClone, msgId);
+        const attachments = [...extractTurnAttachments(fullTurnClone, msgId), ...liveCanvases];
 
         const clone = cleanMessageDom((textContainer || node).cloneNode(true));
         if (clone.querySelectorAll) {
