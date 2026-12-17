@@ -29,7 +29,7 @@
 
     if (plat === 'chatgpt') {
       nodes = Array.from(doc.querySelectorAll(
-        '[data-testid^="conversation-turn-"], [data-message-author-role], [data-turn-id]'
+        '[data-testid^="conversation-turn-"], [data-message-author-role], [data-turn-id], [data-message-id]'
       ));
     } else if (plat === 'gemini') {
       const primary = Array.from(doc.querySelectorAll('user-query, model-response'));

@@ -680,10 +680,13 @@
         const msgId = node.getAttribute('data-message-id') || undefined;
         const textContainer = node.querySelector('.markdown') || node.querySelector('.whitespace-pre-wrap') || node;
 
-        // Extract images from the FULL turn node and live <canvas> bitmaps BEFORE cloning (cloneNode drops canvas pixels)
+        // Extract images from the FULL uncleaned turn node so <img> inside <button> / [role="button"] (galleries, cards, thumbnails) are never stripped by cleanMessageDom
         const liveCanvases = extractLiveCanvasAttachments(node, msgId);
-        const fullTurnClone = cleanMessageDom(node.cloneNode(true));
-        const attachments = [...extractTurnAttachments(fullTurnClone, msgId), ...liveCanvases];
+        const rawTurnClone = node.cloneNode(true);
+        if (rawTurnClone.querySelectorAll) {
+          rawTurnClone.querySelectorAll('[data-lossy-ui="true"], .lossy-action-wrapper, .lossy-message-action-btn, .lossy-popover-menu, .lossy-toast-notice').forEach(el => el.remove());
+        }
+        const attachments = [...extractTurnAttachments(rawTurnClone, msgId), ...liveCanvases];
 
         const clone = cleanMessageDom((textContainer || node).cloneNode(true));
         if (clone.querySelectorAll) {
