@@ -299,3 +299,65 @@ test('P2 ronda 2: PDF envuelve 100 W en TEXTO COPIABLE sin rebasar ancho A4; SVG
     global.getComputedStyle = origGetComputedStyle;
   }
 });
+
+test('Gemini: excluye logos Google/Gemini, sparkles y step-markers incluso en tablas/cards sin bloquear gráficas reales', () => {
+  const mkNode = (tag, attrs = {}, children = [], extra = {}) => ({
+    nodeType: 1,
+    tagName: tag.toUpperCase(),
+    className: attrs.class || '',
+    children,
+    childNodes: children,
+    textContent: extra.textContent || '',
+    outerHTML: extra.outerHTML || `<${tag}></${tag}>`,
+    width: extra.width || 0,
+    height: extra.height || 0,
+    complete: true,
+    toDataURL: extra.toDataURL,
+    getAttribute: (k) => (Object.hasOwn(attrs, k) ? attrs[k] : null),
+    closest: (sel) => (extra.insideStepMarker && sel.includes('.step-marker') ? {} : null),
+    querySelector: () => null,
+    querySelectorAll: (sel) => {
+      const wanted = sel.split(',').map(s => s.trim().toLowerCase());
+      const out = [];
+      const walk = (n) => {
+        for (const c of (n.children || [])) {
+          if (wanted.includes('*') || wanted.includes((c.tagName || '').toLowerCase())) out.push(c);
+          walk(c);
+        }
+      };
+      walk({ children });
+      return out;
+    }
+  });
+
+  const googleLogo = mkNode('img', { src: 'https://www.gstatic.com/images/branding/googlelogo/2x/googlelogo_color_92x30dp.png', alt: 'Google' });
+  const sparkleImg = mkNode('img', { src: 'https://www.gstatic.com/lamda/images/gemini-sparkle-v2.png', alt: 'Gemini Sparkle' });
+  const stepMarkerImg = mkNode('img', { src: 'https://lh3.googleusercontent.com/gg/step-icon.png', width: '64', height: '64' }, [], { insideStepMarker: true });
+  const realChartImg = mkNode('img', { src: 'https://lh3.googleusercontent.com/gg/real_chart_99.png', width: '480', height: '300', alt: 'Ventas Q4' });
+  const realCanvas = mkNode('canvas', { width: '400', height: '240', 'aria-label': 'Canvas Q4' }, [], {
+    width: 400,
+    height: 240,
+    toDataURL: () => 'data:image/png;base64,iVBORw0KGgo='
+  });
+  const realSvg = mkNode('svg', { width: '320', height: '200', 'aria-label': 'SVG Q4' }, [], {
+    outerHTML: '<svg width="320" height="200"><rect width="80" height="80"/></svg>'
+  });
+
+  const tableCell = mkNode('td', {}, [googleLogo, sparkleImg, stepMarkerImg, realChartImg, realCanvas, realSvg], {
+    textContent: 'Ventas Q4: $120k'
+  });
+  const table = mkNode('table', {}, [mkNode('tr', {}, [tableCell])]);
+  const msgNode = mkNode('model-response', {}, [table], { textContent: 'Resumen de tabla y gráfica' });
+
+  const doc = {
+    title: 'Tabla y Gráfica - Gemini',
+    querySelectorAll: () => [msgNode]
+  };
+  const conv = MultiPlatform.extractGeminiDom(doc, 'https://gemini.google.com/app/table1');
+  assert.equal(conv.messages.length, 1);
+  const atts = conv.messages[0].attachments;
+  assert.equal(atts.length, 3, 'Solo debe capturar la gráfica lh3/gg, canvas y svg; nunca logos/sparkles/step-markers');
+  assert.equal(atts[0].sourceURL, 'https://lh3.googleusercontent.com/gg/real_chart_99.png');
+  assert.equal(atts[1].sourceType, 'gemini-dom-canvas');
+  assert.equal(atts[2].sourceType, 'gemini-dom-svg');
+});
