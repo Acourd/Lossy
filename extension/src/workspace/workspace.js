@@ -543,6 +543,74 @@
     } catch (_) {}
   }
 
+  const PROJECT_ICON_CATALOG = [
+    { id: 'folder', label: 'Carpeta', paths: '<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6z"/>' },
+    { id: 'code', label: 'Código', paths: '<path d="m8 9-3 3 3 3M16 9l3 3-3 3M13.5 7l-3 10"/>' },
+    { id: 'bolt', label: 'Rápido', paths: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>' },
+    { id: 'layers', label: 'Capas', paths: '<path d="m12 3 9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5"/>' },
+    { id: 'book', label: 'Estudio', paths: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/>' },
+    { id: 'terminal', label: 'Terminal', paths: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M13 15h4"/>' },
+    { id: 'compass', label: 'Estrategia', paths: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 5.3-5.3 2.2 2.2-5.3 5.3-2.2z"/>' },
+    { id: 'star', label: 'Destacado', paths: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3z"/>' },
+    { id: 'shield', label: 'Auditoría', paths: '<path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3z"/><path d="m9 12 2 2 4-4"/>' },
+    { id: 'cpu', label: 'IA', paths: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>' },
+    { id: 'globe', label: 'Web', paths: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/>' },
+    { id: 'doc', label: 'Notas', paths: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>' }
+  ];
+
+  function renderProjectIconSvg(iconId, size = 16) {
+    const entry = PROJECT_ICON_CATALOG.find(item => item.id === iconId) || PROJECT_ICON_CATALOG[0];
+    return `<svg class="project-custom-icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${entry.paths}</svg>`;
+  }
+
+  async function promptChangeProjectIcon(collectionId) {
+    const db = getLinerDb();
+    if (!db) return;
+    const col = await db.getCollection(collectionId);
+    if (!col) return;
+
+    let selectedIcon = col.icon || 'folder';
+    const gridHtml = PROJECT_ICON_CATALOG.map(item => `
+      <button type="button" class="project-icon-choice ${item.id === selectedIcon ? 'is-active' : ''}" data-icon-id="${item.id}" aria-pressed="${item.id === selectedIcon ? 'true' : 'false'}" title="${escapeHtml(item.label)}">
+        ${renderProjectIconSvg(item.id, 20)}
+        <span>${escapeHtml(item.label)}</span>
+      </button>
+    `).join('');
+
+    const modalPromise = showModal({
+      title: `Icono de "${escapeHtml(col.name)}"`,
+      bodyHtml: `<div class="project-icon-picker-grid" id="project-icon-picker-grid">${gridHtml}</div>`,
+      confirmText: 'Aplicar icono',
+      cancelText: 'Cancelar'
+    });
+
+    const picker = document.getElementById('project-icon-picker-grid');
+    if (picker) {
+      picker.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('.project-icon-choice');
+        if (!btn) return;
+        selectedIcon = btn.dataset.iconId || 'folder';
+        picker.querySelectorAll('.project-icon-choice').forEach(b => {
+          const active = b.dataset.iconId === selectedIcon;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+      });
+    }
+
+    const confirmed = await modalPromise;
+    if (!confirmed) return;
+
+    await db.mutateCollection(collectionId, c => { c.icon = selectedIcon; });
+    await updateAllCounts();
+    if (currentOpenCollectionId === collectionId) {
+      await openCollectionDetail(collectionId);
+    } else {
+      await renderCollectionsView();
+    }
+    showToast('Icono del proyecto actualizado.');
+  }
+
   async function renderSidebarCollections(collectionsList = null) {
     const listElem = document.getElementById('sidebar-collections-list');
     if (!listElem) return;
@@ -569,9 +637,7 @@
       let html = visibleCollections.map(c => `
         <div class="sidebar-collection-item ${currentOpenCollectionId === c.collectionId ? 'active' : ''}" data-collection-id="${escapeHtml(c.collectionId)}" title="${escapeHtml(c.name)} (${c.conversationIds?.length || 0} chats)">
           <span class="coll-name">
-            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M2 3.5A1.5 1.5 0 0 1 3.5 2h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 5v7a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12v-8.5z"/>
-            </svg>
+            ${renderProjectIconSvg(c.icon, 13)}
             ${escapeHtml(c.name)}
           </span>
           <span class="coll-count">${c.conversationIds?.length || 0}</span>
@@ -3295,7 +3361,7 @@
       return;
     }
     const statuses = {active:'En curso',paused:'En pausa',completed:'Completado'};
-    list.innerHTML = ordered.slice(0,3).map(project => `<article class="project-resume-card"><div class="project-resume-meta"><span>${escapeHtml(statuses[project.projectContext?.status] || statuses.active)}</span><span>${formatCount(project.conversationIds?.length || 0, 'fuente', 'fuentes')}</span></div><h3>${escapeHtml(project.name)}</h3><p>${escapeHtml(project.projectContext?.goal || project.description || 'Define qué quieres conseguir con este proyecto.')}</p><div class="project-next"><span>Siguiente paso</span><strong>${escapeHtml(project.projectContext?.nextStep || 'Guarda una acción para retomarlo con claridad.')}</strong></div><button class="btn btn-secondary btn-sm btn-resume-project" type="button" data-project-id="${escapeHtml(project.collectionId)}">Retomar proyecto <span aria-hidden="true">→</span></button></article>`).join('');
+    list.innerHTML = ordered.slice(0,3).map(project => `<article class="project-resume-card"><div class="project-resume-meta"><span>${escapeHtml(statuses[project.projectContext?.status] || statuses.active)}</span><span>${formatCount(project.conversationIds?.length || 0, 'fuente', 'fuentes')}</span></div><div class="project-resume-title-row"><span class="project-icon-chip">${renderProjectIconSvg(project.icon, 16)}</span><h3>${escapeHtml(project.name)}</h3></div><p>${escapeHtml(project.projectContext?.goal || project.description || 'Define qué quieres conseguir con este proyecto.')}</p><div class="project-next"><span>Siguiente paso</span><strong>${escapeHtml(project.projectContext?.nextStep || 'Guarda una acción para retomarlo con claridad.')}</strong></div><button class="btn btn-secondary btn-sm btn-resume-project" type="button" data-project-id="${escapeHtml(project.collectionId)}">Retomar proyecto <span aria-hidden="true">→</span></button></article>`).join('');
     list.querySelectorAll('.btn-resume-project').forEach(button => button.addEventListener('click', async () => {
       try { await navigateToView('collections'); await openCollectionDetail(button.dataset.projectId); }
       catch (error) { showToast(error.message); }
@@ -3600,14 +3666,20 @@
         return `
           <div class="collection-card" data-collection-id="${escapeHtml(col.collectionId)}" style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
             <div>
-              <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
-                <h4 style="font-size: 14px; font-weight: 600;">${escapeHtml(col.name)}</h4>
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px;">
+                <div class="collection-card-head">
+                  <button type="button" class="project-icon-badge btn-change-project-icon" data-id="${escapeHtml(col.collectionId)}" title="Cambiar icono del proyecto" aria-label="Cambiar icono de ${escapeHtml(col.name)}">
+                    ${renderProjectIconSvg(col.icon, 18)}
+                  </button>
+                  <h4 style="font-size: 14.5px; font-weight: 600;">${escapeHtml(col.name)}</h4>
+                </div>
                 <span class="badge badge-captured">${formatCount(count, 'conversación', 'conversaciones')}</span>
               </div>
-              <p style="color: var(--text-secondary); font-size: 12px; line-height: 1.4;">${escapeHtml(col.description || 'Sin descripción')}</p>
+              <p style="color: var(--text-secondary); font-size: 12px; line-height: 1.45;">${escapeHtml(col.description || 'Sin descripción')}</p>
             </div>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
               <button class="btn btn-secondary btn-sm btn-open-collection" data-id="${escapeHtml(col.collectionId)}">Abrir</button>
+              <button class="btn btn-secondary btn-sm btn-change-project-icon" data-id="${escapeHtml(col.collectionId)}">Icono</button>
               <button class="btn btn-secondary btn-sm btn-rename-collection" data-id="${escapeHtml(col.collectionId)}">Renombrar</button>
               <button class="btn btn-secondary btn-sm btn-transfer-collection" data-id="${escapeHtml(col.collectionId)}">Continuar en otra IA</button>
               <button class="btn btn-ghost btn-sm btn-delete-collection" data-id="${escapeHtml(col.collectionId)}" title="Eliminar proyecto (las conversaciones se conservan en Biblioteca)">Eliminar</button>
@@ -3618,6 +3690,10 @@
 
       document.querySelectorAll('.btn-open-collection').forEach(btn => {
         btn.addEventListener('click', () => openCollectionDetail(btn.dataset.id));
+      });
+
+      document.querySelectorAll('.btn-change-project-icon').forEach(btn => {
+        btn.addEventListener('click', () => promptChangeProjectIcon(btn.dataset.id));
       });
 
       document.querySelectorAll('.btn-rename-collection').forEach(btn => {
@@ -3642,6 +3718,7 @@
           if (!targetCol) return;
           showContextMenu(e.clientX, e.clientY, [
             { label: `Abrir "${targetCol.name}"`, onClick: () => openCollectionDetail(colId) },
+            { label: 'Cambiar icono', onClick: () => promptChangeProjectIcon(colId) },
             { label: 'Renombrar proyecto', onClick: () => promptRenameCollection(colId) },
             { label: 'Continuar en otra IA desde proyecto', onClick: () => startTransferFromCollection(colId) },
             { label: 'Exportar (.zip)', onClick: () => exportCollectionZip(colId) },

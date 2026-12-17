@@ -1022,3 +1022,118 @@ html::-webkit-scrollbar-thumb:hover, body::-webkit-scrollbar-thumb:hover { backg
 @media (prefers-reduced-motion: reduce) {
   #btn-capture-update::after { transition: none !important; }
 }
+
+/* ============================================================================
+   OPTION C POLISH — Compact Crystal Cards, Unified 1.5px Icons, Zero Box Clutter
+   ============================================================================ */
+.chrome-header {
+  min-height: 50px;
+  padding: 8px 16px;
+}
+.brand-glyph-box {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.brand-glyph-img {
+  width: 18px;
+  height: 18px;
+}
+.brand-title { font-size: 15px; }
+.brand-subtitle { font-size: 10.5px; }
+
+.chrome-body {
+  gap: 9px;
+  padding: 10px 14px 12px;
+}
+
+.status-card {
+  padding: 7px 12px;
+  border-radius: 13px;
+  gap: 9px;
+}
+.status-title { font-size: 12.5px; }
+.status-sub { font-size: 11px; }
+
+.transit-card {
+  gap: 9px;
+  padding: 13px 14px;
+  border-radius: 16px;
+}
+.conv-title {
+  font-size: 15.5px;
+  line-height: 1.26;
+}
+
+/* Remove heavy nested dark box on metrics — clean hairline inline band */
+.conv-metrics-band {
+  padding: 6px 0;
+  border-radius: 0;
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+@media (prefers-color-scheme: light) {
+  .conv-metrics-band {
+    border-top-color: rgba(17, 18, 20, 0.09) !important;
+    border-bottom-color: rgba(17, 18, 20, 0.09) !important;
+  }
+}
+.conv-metric-val { font-size: 13.5px; }
+.conv-metric-lbl { font-size: 10px; }
+
+#btn-capture-update { height: 38px; }
+#btn-capture-update .action-title { font-size: 13px; }
+.btn-quick-copy { width: 38px; height: 38px; }
+
+.section-divider-label {
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  padding: 1px 4px 0;
+}
+
+/* Compact 56px quick export tiles with unified 1.5px stroke icons */
+.quick-exports-container { gap: 7px; }
+.quick-exports-container .btn-quick-export {
+  min-height: 56px;
+  padding: 7px 4px;
+  gap: 4px;
+  border-radius: 14px;
+}
+.quick-icon-wrap {
+  width: 24px;
+  height: 24px;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.quick-exports-container .btn-quick-export svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.5;
+}
+.quick-format-label { font-size: 11px; }
+
+/* Unified compact action rows with 32px glass lenses */
+.actions-stack { border-radius: 16px; }
+.action-row {
+  min-height: 48px;
+  padding: 9px 13px;
+}
+.action-glyph-box {
+  width: 32px;
+  height: 32px;
+  margin-right: 11px;
+}
+.action-glyph {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.5;
+}
+.action-title { font-size: 13px; }
+.action-subtitle { font-size: 11px; }
+.action-chevron { width: 16px; height: 16px; }
+
+.chrome-footer { padding: 8px 16px; }
