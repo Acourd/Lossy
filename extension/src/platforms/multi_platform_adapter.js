@@ -321,7 +321,7 @@
   function isContentImage(img) {
     if (!img) return false;
     const src = img.currentSrc || (img.getAttribute ? img.getAttribute('src') : null) || img.src || '';
-    if (!src || /avatar|favicon|profile|googleusercontent\.com\/a\/|\/icons?\/|data:image\/svg|gstatic\.com\/images\/branding|googlelogo|faviconV2/i.test(src)) return false;
+    if (!src || /avatar|favicon|profile|googleusercontent\.com\/a\/|\/icons?\/|data:image\/svg|gstatic\.com\/images\/branding|fonts\.gstatic\.com|google\.com\/s2\/favicons|googlelogo|googleg|sparkle|faviconV2/i.test(src)) return false;
     if (img.closest && img.closest(
       'bard-avatar, user-profile-picture, gem-icon, .step-marker, .avatar-container, message-actions, response-footer, tts-control, copy-button, thumb-up-button, thumb-down-button, nav, [role="toolbar"], model-thoughts, thought-header, sources-carousel, sources-carousel-inline, .thoughts-container, .grounding-attributions, .search-chip, .source-icon'
     )) return false;
@@ -333,6 +333,8 @@
     const w = Number(img.getAttribute?.('width')) || img.naturalWidth || img.width || 0;
     const h = Number(img.getAttribute?.('height')) || img.naturalHeight || img.height || 0;
     if ((w > 0 && w <= 40) || (h > 0 && h <= 40)) return false;
+    const alt = (img.getAttribute?.('alt') || img.getAttribute?.('aria-label') || '').trim();
+    if (alt && /^(?:google|gemini|logo|icon|avatar)$/i.test(alt) && (w <= 96 || h <= 96)) return false;
     return true;
   }
 

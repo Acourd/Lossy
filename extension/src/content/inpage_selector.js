@@ -29,7 +29,7 @@
 
     if (plat === 'chatgpt') {
       nodes = Array.from(doc.querySelectorAll(
-        'article[data-testid^="conversation-turn-"], section[data-testid^="conversation-turn-"], [data-message-author-role], [data-turn-id]'
+        '[data-testid^="conversation-turn-"], [data-message-author-role], [data-turn-id]'
       ));
     } else if (plat === 'gemini') {
       const primary = Array.from(doc.querySelectorAll('user-query, model-response'));
@@ -47,9 +47,8 @@
     const valid = nodes.filter((el) => el && !(el.getAttribute && el.getAttribute(UI_ATTR) === 'true'));
     const isExplicitChatGptTurn = (el) => {
       if (plat !== 'chatgpt' || !el || typeof el.getAttribute !== 'function') return false;
-      const tag = (el.tagName || '').toLowerCase();
       const tid = el.getAttribute('data-testid') || '';
-      return (tag === 'article' || tag === 'section') && tid.startsWith('conversation-turn-');
+      return tid.startsWith('conversation-turn-');
     };
     const singleTurnCandidates = valid.filter((el) => {
       if (isExplicitChatGptTurn(el)) return true;

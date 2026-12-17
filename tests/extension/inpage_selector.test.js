@@ -311,7 +311,7 @@ test('Manifest MV3 and Popup wire inpage_selector.js with zero inline handlers a
   assert.ok(selectorSrc.includes('bottom: 8px !important;'), 'Check button must be positioned at the bottom of messages');
   assert.ok(selectorSrc.includes('padding-bottom: 44px !important;'), 'Turn host must reserve bottom clearance while active');
   assert.ok(selectorSrc.includes('__lossyInPageSelectorBound'), 'Runtime listener must guard against duplicate injection');
-  assert.ok(selectorSrc.includes('section[data-testid^="conversation-turn-"]'), 'ChatGPT selector must include section turns');
+  assert.ok(selectorSrc.includes('[data-testid^="conversation-turn-"]'), 'ChatGPT selector must match any conversation-turn container');
 
   const popupJs = fs.readFileSync(path.join(__dirname, '../../extension/src/popup/popup.js'), 'utf8');
   assert.ok(popupJs.includes('chrome.scripting.executeScript'), 'Popup must support programmatic injection fallback on active AI tabs');

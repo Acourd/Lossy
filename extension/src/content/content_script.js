@@ -638,6 +638,32 @@
           img.parentNode.replaceChild(mdImgNode, img);
         }
       });
+      if (clone && typeof clone.querySelectorAll === 'function') {
+        clone.querySelectorAll('canvas').forEach((canvas, cIdx) => {
+          try {
+            const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+            const w = Number(canvas.getAttribute?.('width')) || canvas.width || (rect ? rect.width : 0) || 0;
+            const h = Number(canvas.getAttribute?.('height')) || canvas.height || (rect ? rect.height : 0) || 0;
+            if (w < 80 || h < 60 || typeof canvas.toDataURL !== 'function') return;
+            const dataUri = canvas.toDataURL('image/png');
+            if (!dataUri || dataUri === 'data:,') return;
+            const attId = `dom_att_canvas_${stableHash(`${msgIdSeed || ''}|canvas|${cIdx}|${w}x${h}`)}`;
+            attachments.push({
+              id: attId,
+              assetId: attId,
+              name: `chatgpt_chart_${cIdx + 1}.png`,
+              filename: `chatgpt_chart_${cIdx + 1}.png`,
+              mimeType: 'image/png',
+              kind: 'image',
+              sourceType: 'dom-canvas',
+              sourceURL: null,
+              url: null,
+              dataURI: dataUri,
+              availability: 'embedded'
+            });
+          } catch (_) {}
+        });
+      }
       return attachments;
     };
 
