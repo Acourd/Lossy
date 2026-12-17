@@ -315,6 +315,37 @@ test('Manifest MV3 and Popup wire inpage_selector.js with zero inline handlers a
 
   const popupJs = fs.readFileSync(path.join(__dirname, '../../extension/src/popup/popup.js'), 'utf8');
   assert.ok(popupJs.includes('chrome.scripting.executeScript'), 'Popup must support programmatic injection fallback on active AI tabs');
+  assert.ok(popupJs.includes('inpageSelectPending'), 'Popup must block concurrent in-page selection clicks');
+  assert.ok(popupJs.includes('START_INPAGE_SELECTION'), 'Popup must use explicit idempotent START_INPAGE_SELECTION action');
+});
+
+test('InPageSelector mixed ChatGPT DOM: union selector keeps sibling role turn without duplicating nested children', () => {
+  const { doc, win } = createMiniDom('https://chatgpt.com/c/mixed-dom-1', 'Mixed ChatGPT DOM', [
+    { tag: 'section', attrs: { 'data-testid': 'conversation-turn-1', 'data-turn': 'user' }, text: 'Outer section prompt' },
+    { tag: 'div', attrs: { 'data-message-author-role': 'assistant' }, text: 'Sibling role-only assistant turn' }
+  ]);
+  // Add a nested [data-message-author-role="user"] inside the first section to verify outer deduplication
+  const nested = doc.createElement('div');
+  nested.setAttribute('data-message-author-role', 'user');
+  nested.textContent = 'Nested user text';
+  doc.body.children[0].appendChild(nested);
+
+  const turns = selectorMod.findTurnElements(doc, 'chatgpt');
+  assert.equal(turns.length, 2, 'Union selector must include sibling role-only turn and deduplicate nested child');
+  assert.equal(selectorMod.inferTurnRole(turns[0], 'chatgpt'), 'user');
+  assert.equal(selectorMod.inferTurnRole(turns[1], 'chatgpt'), 'assistant');
+
+  // Verify bottom CSS injection on start() and idempotent double-start
+  const ctrl = selectorMod.createController(doc, win);
+  const first = ctrl.start();
+  assert.equal(first.active, true);
+  assert.equal(first.turnCount, 2);
+  const styleEl = doc.head.querySelector('#lossy-inpage-selector-style');
+  assert.ok(styleEl && styleEl.textContent.includes('bottom: 8px !important;'), 'Injected style must anchor button to bottom');
+  assert.ok(styleEl && styleEl.textContent.includes('padding-bottom: 44px !important;'), 'Injected style must reserve bottom padding');
+  const second = ctrl.start();
+  assert.equal(second.active, true, 'Calling start() while active must remain active');
+  ctrl.stop();
 });
 
 test('Document Studio, PDF print CSS, HTML archive, and DOCX use neutral Crystal Obsidian / Alabaster identity with light toggle', () => {
@@ -327,7 +358,8 @@ test('Document Studio, PDF print CSS, HTML archive, and DOCX use neutral Crystal
 
   assert.ok(docHtml.includes('id="btn-studio-theme"'), 'Document Studio must expose visible theme toggle');
   assert.ok(docCss.includes('body.theme-light'), 'Document Studio CSS must define light mode');
-  assert.ok(docJs.includes('lossy_studio_theme'), 'Document Studio JS must persist theme preference');
+  assert.ok(docCss.includes('--check-border: #6b707a;'), 'Light mode checkbox border must meet >=3:1 WCAG non-text contrast');
+  assert.ok(docJs.includes("localStorage.getItem('lossy_studio_theme')") && docJs.includes("localStorage.setItem('lossy_studio_theme'"), 'Document Studio JS must restore and persist theme preference');
   assert.ok(!docCss.includes('#245f4c'), 'Document Studio CSS must not retain legacy green accent');
   assert.ok(!docModel.includes('#245d4d'), 'PDF print CSS must not retain legacy green accent');
   assert.ok(!htmlBuilder.includes('#a8dfcb') && !htmlBuilder.includes('#245f49'), 'HTML archive must not retain legacy green accents');

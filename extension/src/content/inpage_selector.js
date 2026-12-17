@@ -28,13 +28,9 @@
     let nodes = [];
 
     if (plat === 'chatgpt') {
-      const turns = Array.from(doc.querySelectorAll('article[data-testid^="conversation-turn-"], section[data-testid^="conversation-turn-"]'));
-      if (turns.length > 0) {
-        nodes = turns;
-      } else {
-        const byRole = Array.from(doc.querySelectorAll('[data-message-author-role]'));
-        nodes = byRole.length > 0 ? byRole : Array.from(doc.querySelectorAll('[data-turn-id]'));
-      }
+      nodes = Array.from(doc.querySelectorAll(
+        'article[data-testid^="conversation-turn-"], section[data-testid^="conversation-turn-"], [data-message-author-role], [data-turn-id]'
+      ));
     } else if (plat === 'gemini') {
       const primary = Array.from(doc.querySelectorAll('user-query, model-response'));
       if (primary.length > 0) {
@@ -665,6 +661,11 @@
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
       chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (!msg || typeof msg.action !== 'string') return false;
+        if (msg.action === 'START_INPAGE_SELECTION') {
+          const cur = controller.getState();
+          sendResponse({ ok: true, ...(cur.active ? cur : controller.start()) });
+          return false;
+        }
         if (msg.action === 'TOGGLE_INPAGE_SELECTION') {
           sendResponse({ ok: true, ...controller.toggle() });
           return false;
