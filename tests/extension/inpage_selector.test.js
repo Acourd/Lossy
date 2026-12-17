@@ -239,10 +239,30 @@ test('InPageSelector revalidation: aborts on SPA pathname change, drops detached
   assert.equal(fallbackCopy, false);
   assert.equal(doc.querySelectorAll('textarea').length, 0);
 
-  // Recycled DOM container on same route with mutated content must be dropped
-  doc.body.children[0].textContent = 'Contenido reciclado distinto';
-  doc.body.children[0].innerText = 'Contenido reciclado distinto';
-  assert.equal(ctrl2.collectSelectedTurns().length, 0);
+  // Recycled DOM container on same route with mutated content (even sharing >120 char prefix) must be dropped
+  const sharedPrefix = 'A'.repeat(130);
+  const { doc: doc3, win: win3 } = createMiniDom('https://gemini.google.com/app/chat-c', 'Chat C', [
+    { tag: 'user-query', attrs: {}, text: sharedPrefix + ' original tail' },
+    { tag: 'model-response', attrs: {}, text: 'Streaming start' },
+    { tag: 'model-response', attrs: {}, text: '' }
+  ]);
+  const ctrl3 = selectorMod.createController(doc3, win3);
+  ctrl3.start();
+  ctrl3.selectAll();
+  // Mutate tail after 130-char shared prefix on turn 0 -> must be dropped
+  doc3.body.children[0].textContent = sharedPrefix + ' recycled tail';
+  doc3.body.children[0].innerText = sharedPrefix + ' recycled tail';
+  // Legitimate streaming growth on assistant turn 1 -> must be preserved
+  doc3.body.children[1].textContent = 'Streaming start + more tokens';
+  doc3.body.children[1].innerText = 'Streaming start + more tokens';
+  // Initially empty turn 2 later populated -> must be dropped (no empty snapshot bypass)
+  doc3.body.children[2].textContent = 'Injected recycled content';
+  doc3.body.children[2].innerText = 'Injected recycled content';
+  const surviving = ctrl3.collectSelectedTurns();
+  assert.equal(surviving.length, 1);
+  assert.equal(surviving[0].text, 'Streaming start + more tokens');
+  ctrl3.stop();
+
   ctrl2.stop();
 });
 

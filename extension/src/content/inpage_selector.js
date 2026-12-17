@@ -301,8 +301,14 @@
       if (inferTurnRole(el, state.platform) !== item.role) return false;
       if (getTurnIdentityKey(el) !== item.identityKey) return false;
       const currentText = extractCleanTurnText(el, state.platform);
-      if (item.fingerprint && currentText.slice(0, 120) !== item.fingerprint) return false;
-      return true;
+      if (!item.snapshotText || !currentText) return false;
+      if (currentText === item.snapshotText) return true;
+      // Allow legitimate in-place streaming growth only for assistant turns (strict monotonic prefix)
+      if (item.role === 'assistant' && currentText.length > item.snapshotText.length && currentText.startsWith(item.snapshotText)) {
+        item.snapshotText = currentText;
+        return true;
+      }
+      return false;
     }
 
     function isContextStillValid() {
@@ -561,11 +567,11 @@
       state.turns = turnEls.map((el, idx) => {
         const role = inferTurnRole(el, state.platform);
         const identityKey = getTurnIdentityKey(el);
-        const fingerprint = extractCleanTurnText(el, state.platform).slice(0, 120);
+        const snapshotText = extractCleanTurnText(el, state.platform);
         const btn = createCheckButton(idx);
         if (el.classList) el.classList.add(TURN_HOST_CLASS);
         el.appendChild(btn);
-        return { index: idx, el, role, identityKey, fingerprint, btn };
+        return { index: idx, el, role, identityKey, snapshotText, btn };
       });
 
       mountDock();
