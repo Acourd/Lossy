@@ -5061,6 +5061,7 @@
     function applyTheme(choice) {
       const light = choice === 'theme-light' || (choice === 'system' && Boolean(themeQuery && themeQuery.matches));
       document.body.classList.toggle('theme-light', light);
+      try { if (typeof chrome !== 'undefined' && chrome.storage?.local) chrome.storage.local.set({ lossy_studio_theme: light ? 'light' : 'dark' }); } catch (_) {}
       document.body.classList.toggle('theme-dark', !light);
       document.querySelectorAll('[data-theme]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.theme === choice)));
     }

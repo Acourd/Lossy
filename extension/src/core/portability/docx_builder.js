@@ -476,7 +476,7 @@
           rawBinary = dataUriToUint8Array(img.dataURI);
         }
 
-        const isBinaryAvailable = rawBinary && (rawBinary instanceof Uint8Array || (typeof Buffer !== 'undefined' && Buffer.isBuffer(rawBinary)) || rawBinary.length > 0);
+        const isBinaryAvailable = Boolean(rawBinary && rawBinary.length > 0 && (rawBinary instanceof Uint8Array || (typeof Buffer !== 'undefined' && Buffer.isBuffer(rawBinary)) || Array.isArray(rawBinary)));
 
         if (isBinaryAvailable) {
           imageCounter++;

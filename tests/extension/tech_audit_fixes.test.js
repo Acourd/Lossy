@@ -38,6 +38,14 @@ test('service_worker FETCH_IMAGE_DATA_URI validates image magic bytes', async ()
           arrayBuffer: async () => htmlBytes.buffer.slice(htmlBytes.byteOffset, htmlBytes.byteOffset + htmlBytes.byteLength)
         };
       }
+      if (url.includes('avif-mif1')) {
+        const avifBytes = Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x69, 0x66, 0x31]);
+        return {
+          ok: true,
+          headers: { get: () => 'image/avif' },
+          arrayBuffer: async () => avifBytes.buffer.slice(avifBytes.byteOffset, avifBytes.byteOffset + avifBytes.byteLength)
+        };
+      }
       const pngBytes = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0]);
       return {
         ok: true,
@@ -70,6 +78,16 @@ test('service_worker FETCH_IMAGE_DATA_URI validates image magic bytes', async ()
   });
   assert.equal(realRes.success, true);
   assert.equal(realRes.mimeType, 'image/png');
+
+  const avifRes = await new Promise((resolve) => {
+    onMessageHandler(
+      { action: 'FETCH_IMAGE_DATA_URI', url: 'https://lh3.google.com/avif-mif1' },
+      { id: 'ext-id-123' },
+      resolve
+    );
+  });
+  assert.equal(avifRes.success, true);
+  assert.equal(avifRes.mimeType, 'image/avif');
 });
 
 test('inpage_selector rejects messages from foreign sender.id', () => {
@@ -134,11 +152,17 @@ test('docx_builder dataUriToUint8Array safely handles malformed base64 in browse
   const DocxBuilder = sandbox.Lossy.DocxBuilder;
   assert.equal(typeof DocxBuilder.buildDocx, 'function');
 
-  // Should not throw on malformed base64 image data URI
+  // Should not throw on malformed base64 image data URI in attachments and should skip 0-byte media
   const bytes = DocxBuilder.buildDocx({
     title: 'Test',
     platform: 'chatgpt',
-    messages: [{ role: 'assistant', text: 'Hello', images: [{ dataURI: 'data:image/png;base64,!!!invalid!!!' }] }]
+    messages: [{
+      role: 'assistant',
+      text: 'Hello',
+      attachments: [{ id: 'att_bad', kind: 'image', filename: 'bad.png', mimeType: 'image/png', dataURI: 'data:image/png;base64,!!!invalid!!!' }]
+    }]
   });
   assert.ok(bytes instanceof Uint8Array && bytes.length > 0);
+  const entries = zipBuilder.readEntries ? zipBuilder.readEntries(bytes) : [];
+  assert.equal(entries.some(e => e.name.startsWith('word/media/')), false);
 });
