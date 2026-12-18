@@ -675,7 +675,8 @@
     globalScope.__lossyInPageSelectorController = controller;
 
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
-      chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+        if (chrome.runtime?.id && (!sender || sender.id !== chrome.runtime.id)) return false;
         if (!msg || typeof msg.action !== 'string') return false;
         if (msg.action === 'START_INPAGE_SELECTION') {
           const cur = controller.getState();

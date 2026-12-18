@@ -103,11 +103,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         const mimeType = String(res.headers?.get('content-type') || 'image/png').split(';')[0].trim().toLowerCase();
         if (!/^image\/(?:png|jpe?g|gif|webp|avif)$/i.test(mimeType)) throw new Error('Tipo de imagen no permitido');
         const bytes = new Uint8Array(buf);
+        const detectMagicImageMime = (b) => {
+          if (!b || b.length < 3) return null;
+          if (b.length >= 4 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'image/png';
+          if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+          if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61) return 'image/gif';
+          if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+          if (b.length >= 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70 && ((b[8] === 0x61 && b[9] === 0x76 && b[10] === 0x69 && b[11] === 0x66) || (b[8] === 0x61 && b[9] === 0x76 && b[10] === 0x69 && b[11] === 0x73))) return 'image/avif';
+          return null;
+        };
+        const detectedMime = detectMagicImageMime(bytes);
+        if (!detectedMime) throw new Error('Firma binaria de imagen no válida');
         let bin = '';
         for (let i = 0; i < bytes.length; i += 0x8000) {
           bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         }
-        sendResponse({ success: true, dataURI: `data:${mimeType};base64,${btoa(bin)}`, mimeType });
+        sendResponse({ success: true, dataURI: `data:${detectedMime};base64,${btoa(bin)}`, mimeType: detectedMime });
       } catch (err) {
         sendResponse({ success: false, error: err.message || 'Error al descargar imagen' });
       } finally {

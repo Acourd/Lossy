@@ -18,6 +18,34 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof c
   }
 }
 
+(function syncPopupTheme() {
+  if (typeof document === 'undefined') return;
+  const apply = (mode) => {
+    if (document.body) {
+      document.body.classList.toggle('theme-light', mode === 'light');
+    }
+  };
+  const init = () => {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        chrome.storage.local.get('lossy_studio_theme', (res) => {
+          if (res && res.lossy_studio_theme) {
+            apply(res.lossy_studio_theme);
+          }
+        });
+      } else if (typeof localStorage !== 'undefined') {
+        const stored = localStorage.getItem('lossy_studio_theme');
+        if (stored) apply(stored);
+      }
+    } catch (_) {}
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})();
+
 /**
  * Limpia y normaliza texto.
  */

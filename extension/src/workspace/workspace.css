@@ -1900,13 +1900,27 @@ mark.reader-highlight {
   background: rgba(74, 222, 128, 0.12);
 }
 
+/* Light-mode WCAG AA contrast overrides for quick-export chips */
+body.theme-light .quick-export-chip.fmt-md { border-color: rgba(2, 132, 199, 0.35); color: #0369a1; }
+body.theme-light .quick-export-chip.fmt-md:hover { background: rgba(2, 132, 199, 0.10); }
+body.theme-light .quick-export-chip.fmt-pdf { border-color: rgba(220, 38, 38, 0.35); color: #b91c1c; }
+body.theme-light .quick-export-chip.fmt-pdf:hover { background: rgba(220, 38, 38, 0.10); }
+body.theme-light .quick-export-chip.fmt-docx { border-color: rgba(37, 99, 235, 0.35); color: #1d4ed8; }
+body.theme-light .quick-export-chip.fmt-docx:hover { background: rgba(37, 99, 235, 0.10); }
+body.theme-light .quick-export-chip.fmt-txt { border-color: rgba(75, 85, 99, 0.35); color: #374151; }
+body.theme-light .quick-export-chip.fmt-txt:hover { background: rgba(75, 85, 99, 0.10); }
+body.theme-light .quick-export-chip.fmt-json { border-color: rgba(180, 83, 9, 0.35); color: #92400e; }
+body.theme-light .quick-export-chip.fmt-json:hover { background: rgba(180, 83, 9, 0.10); }
+body.theme-light .quick-export-chip.fmt-png { border-color: rgba(21, 128, 61, 0.35); color: #15803d; }
+body.theme-light .quick-export-chip.fmt-png:hover { background: rgba(21, 128, 61, 0.10); }
+
 
 
 /* Lossy workspace: a consistent, legible home for saved context. */
 :root {
   --bg-base:#121a1e; --bg-sidebar:#10171b; --bg-surface:#1b262c;
   --bg-surface-hover:#24343d; --bg-surface-active:#293e45;
-  --border-color:#3b4e57; --border-subtle:#2d3e46;
+  --border-color:rgba(255, 255, 255, 0.14); --border-subtle:rgba(255, 255, 255, 0.08);
   --text-primary:#edf3f5; --text-secondary:#b0bfc7; --text-tertiary:#98adb8;
   --accent-blue:#9bdfc9; --accent-blue-hover:#b9ebdc; --accent-green:#f2f3f5; --accent-amber:#f0ce8e; --accent-red:#ffaaa3;
   --accent-soft:#253f3a; --on-accent:#122d24;
@@ -2062,7 +2076,7 @@ input[type=checkbox],input[type=radio] { accent-color:var(--accent-blue); }
 :root {
   --bg-base:#111719; --bg-sidebar:#171f22; --bg-surface:#1c272b;
   --bg-surface-hover:#25353b; --bg-surface-active:#30433f;
-  --border-color:#41565c; --border-subtle:#2e4045;
+  --border-color:rgba(255, 255, 255, 0.14); --border-subtle:rgba(255, 255, 255, 0.08);
   --text-primary:#f0f4f1; --text-secondary:#b8c7c9; --text-tertiary:#9db1b5;
   --accent-blue:#a8dfcb; --accent-blue-hover:#c1ecdc; --accent-green:#f2f3f5;
   --accent-soft:#293e37; --on-accent:#172e25;

@@ -36,17 +36,22 @@
 
   function dataUriToUint8Array(dataUri) {
     if (!dataUri || !dataUri.includes(',')) return new Uint8Array(0);
-    const base64 = dataUri.split(',')[1];
+    const base64 = String(dataUri.split(',')[1] || '').replace(/\s+/g, '');
+    if (!base64) return new Uint8Array(0);
     if (typeof Buffer !== 'undefined') {
       return new Uint8Array(Buffer.from(base64, 'base64'));
     }
-    const binaryStr = atob(base64);
-    const len = binaryStr.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = binaryStr.charCodeAt(i);
+    try {
+      const binaryStr = atob(base64);
+      const len = binaryStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      return bytes;
+    } catch (_) {
+      return new Uint8Array(0);
     }
-    return bytes;
   }
 
   function escapeXml(str) {

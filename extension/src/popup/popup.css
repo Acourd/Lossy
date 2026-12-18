@@ -1094,6 +1094,43 @@ html::-webkit-scrollbar-thumb:hover, body::-webkit-scrollbar-thumb:hover { backg
   padding: 1px 4px 0;
 }
 
+/* Explicit light-theme class sync (mirrors prefers-color-scheme: light) */
+body.theme-light {
+  color-scheme: light;
+  --chrome-bg: #f5f5f7;
+  --chrome-surface: rgba(255, 255, 255, 0.86);
+  --chrome-surface-solid: #ffffff;
+  --chrome-surface-elevated: #ececf0;
+  --chrome-surface-hover: #e6e7eb;
+  --chrome-border: rgba(20, 21, 24, 0.22);
+  --chrome-border-subtle: rgba(29, 27, 32, 0.10);
+  --chrome-border-focus: #1c1d20;
+  --md-surface: #f7f7f9;
+  --md-surface-container-low: #f1f1f4;
+  --md-surface-container: #ececf0;
+  --md-surface-container-high: #e6e6ea;
+  --md-surface-container-highest: #dfdfe4;
+  --md-on-surface: #111214;
+  --md-on-surface-variant: #4d5058;
+  --md-outline: #767a83;
+  --md-outline-variant: rgba(17, 18, 20, 0.10);
+  --md-primary: #1c1d20;
+  --md-primary-container: rgba(17, 18, 20, 0.08);
+  --md-on-primary-container: #111214;
+  --md-secondary-container: rgba(17, 18, 20, 0.06);
+  --md-on-secondary-container: #26272b;
+  --text-primary: var(--md-on-surface);
+  --text-secondary: var(--md-on-surface-variant);
+  --crystal-rim: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  --crystal-fill: linear-gradient(155deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.5));
+  --crystal-shadow: 0 1px 2px rgba(17, 18, 20, 0.06), 0 12px 30px rgba(17, 18, 20, 0.08);
+  background: radial-gradient(ellipse 80% 34% at 50% -10%, rgba(255, 255, 255, 0.9), transparent 68%), #f2f2f5;
+}
+body.theme-light .conv-metrics-band {
+  border-top-color: rgba(17, 18, 20, 0.09) !important;
+  border-bottom-color: rgba(17, 18, 20, 0.09) !important;
+}
+
 /* Compact 56px quick export tiles with unified 1.5px stroke icons */
 .quick-exports-container { gap: 7px; }
 .quick-exports-container .btn-quick-export {
