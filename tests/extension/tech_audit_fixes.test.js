@@ -913,6 +913,30 @@ test('liner_db preserves partial history when new partial capture has no overlap
   assert.equal(hydratedRec.attachments[0].dataURI, recoveredUri, 'Newly recovered binary must hydrate into existing verified record');
   assert.equal(hydratedRec.messages[1].attachments[0].dataURI, recoveredUri, 'Message-level attachment must receive recovered binary');
 
+  // Top-level-only recovered binary in incoming.attachments must also propagate to matching message-level copy
+  await db.saveConversation({
+    canonicalId: 'conv_chatgpt_hydr2',
+    title: 'Top-Level Only Hydrate',
+    source: { platform: 'chatgpt', conversationId: 'hydr2', acquisitionMethod: 'structured-session' },
+    integrity: { status: 'captured', acquisitionMethod: 'structured-session', browserVerified: true },
+    attachments: [{ id: 'att_2', fileId: 'file_xyz789', filename: 'plot.png', mimeType: 'image/png', availability: 'referenced' }],
+    messages: [
+      { id: 'm1', role: 'user', text: 'Uno' },
+      { id: 'm2', role: 'assistant', text: 'Dos', attachments: [{ id: 'att_2', fileId: 'file_xyz789', filename: 'plot.png', mimeType: 'image/png', availability: 'referenced' }] },
+      { id: 'm3', role: 'user', text: 'Tres' }
+    ]
+  });
+  await db.saveConversation({
+    canonicalId: 'conv_chatgpt_hydr2',
+    title: 'Top-Level Only Hydrate',
+    source: { platform: 'chatgpt', conversationId: 'hydr2', acquisitionMethod: 'dom-passive' },
+    integrity: { status: 'partial', acquisitionMethod: 'dom-passive' },
+    attachments: [{ id: 'att_2', fileId: 'file_xyz789', filename: 'plot.png', mimeType: 'image/png', dataURI: recoveredUri, availability: 'embedded' }],
+    messages: [{ id: 'm1', role: 'user', text: 'Uno' }]
+  });
+  const topHydrated = await db.getConversation('conv_chatgpt_hydr2');
+  assert.equal(topHydrated.messages[1].attachments[0].dataURI, recoveredUri, 'Top-level recovered binary must propagate to matching message attachment');
+
   // Verify popup initial save clearAll handling marks deletedCanonicalIds
   const popupSrc = fs.readFileSync(path.join(ROOT, 'extension/src/popup/popup.js'), 'utf8');
   assert.ok(popupSrc.includes("if (error?.code === 'WRITE_ABORTED_BY_CLEAR_ALL'"), 'Initial save clearAll abort must mark canonicalId in deletedCanonicalIds');

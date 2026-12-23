@@ -205,8 +205,7 @@
           const mergedMsgs = incAtts.length || incomingMsgs.some(m => (m?.attachments || []).some(hasBinary) || (m?.content?.attachments || []).some(hasBinary))
             ? existingMsgs.map(em => {
                 const im = em?.id ? incMsgById.get(em.id) : null;
-                if (!im) return em;
-                const imAtts = [...(im.attachments || []), ...(im.content?.attachments || [])].filter(hasBinary);
+                const imAtts = [...incAtts, ...(im?.attachments || []), ...(im?.content?.attachments || [])].filter(hasBinary);
                 if (!imAtts.length) return em;
                 const nextAtts = hydrate(em.attachments || [], imAtts, false);
                 const nextContentAtts = em.content?.attachments ? hydrate(em.content.attachments, imAtts, false) : em.content?.attachments;
