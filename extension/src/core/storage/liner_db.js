@@ -207,12 +207,13 @@
                 const im = em?.id ? incMsgById.get(em.id) : null;
                 const imAtts = [...incAtts, ...(im?.attachments || []), ...(im?.content?.attachments || [])].filter(hasBinary);
                 if (!imAtts.length) return em;
-                const nextAtts = hydrate(em.attachments || [], imAtts, false);
-                const nextContentAtts = em.content?.attachments ? hydrate(em.content.attachments, imAtts, false) : em.content?.attachments;
+                const nextAtts = Array.isArray(em.attachments) ? hydrate(em.attachments, imAtts, false) : undefined;
+                const nextContentAtts = Array.isArray(em.content?.attachments) ? hydrate(em.content.attachments, imAtts, false) : undefined;
+                if (!nextAtts && !nextContentAtts) return em;
                 return {
                   ...em,
-                  attachments: nextAtts,
-                  ...(em.content ? { content: { ...em.content, ...(nextContentAtts ? { attachments: nextContentAtts } : {}) } } : {})
+                  ...(nextAtts ? { attachments: nextAtts } : {}),
+                  ...(em.content && nextContentAtts ? { content: { ...em.content, attachments: nextContentAtts } } : {})
                 };
               })
             : existingMsgs;

@@ -937,6 +937,31 @@ test('liner_db preserves partial history when new partial capture has no overlap
   const topHydrated = await db.getConversation('conv_chatgpt_hydr2');
   assert.equal(topHydrated.messages[1].attachments[0].dataURI, recoveredUri, 'Top-level recovered binary must propagate to matching message attachment');
 
+  // Message omitted from recapture with image ONLY in content.attachments must NOT gain an empty attachments: []
+  await db.saveConversation({
+    canonicalId: 'conv_chatgpt_hydr3',
+    title: 'Preserve content.attachments',
+    source: { platform: 'chatgpt', conversationId: 'hydr3', acquisitionMethod: 'structured-session' },
+    integrity: { status: 'captured', acquisitionMethod: 'structured-session', browserVerified: true },
+    attachments: [{ id: 'att_3', fileId: 'file_keep999', filename: 'keep.png', mimeType: 'image/png', dataURI: recoveredUri, availability: 'embedded' }],
+    messages: [
+      { id: 'm1', role: 'user', text: 'Uno' },
+      { id: 'm2', role: 'assistant', text: 'Dos', content: { text: 'Dos', attachments: [{ id: 'att_3', fileId: 'file_keep999', filename: 'keep.png', mimeType: 'image/png', dataURI: recoveredUri, availability: 'embedded' }] } },
+      { id: 'm3', role: 'user', text: 'Tres' }
+    ]
+  });
+  await db.saveConversation({
+    canonicalId: 'conv_chatgpt_hydr3',
+    title: 'Preserve content.attachments',
+    source: { platform: 'chatgpt', conversationId: 'hydr3', acquisitionMethod: 'dom-passive' },
+    integrity: { status: 'partial', acquisitionMethod: 'dom-passive' },
+    attachments: [{ id: 'att_4', fileId: 'file_other1', filename: 'other.png', mimeType: 'image/png', dataURI: recoveredUri, availability: 'embedded' }],
+    messages: [{ id: 'm1', role: 'user', text: 'Uno' }]
+  });
+  const preservedContentOnly = await db.getConversation('conv_chatgpt_hydr3');
+  assert.equal(Object.prototype.hasOwnProperty.call(preservedContentOnly.messages[1], 'attachments'), false, 'Must not inject empty attachments: [] when message only had content.attachments');
+  assert.equal(preservedContentOnly.messages[1].content.attachments[0].dataURI, recoveredUri, 'Existing content.attachments must stay intact');
+
   // Verify popup initial save clearAll handling marks deletedCanonicalIds
   const popupSrc = fs.readFileSync(path.join(ROOT, 'extension/src/popup/popup.js'), 'utf8');
   assert.ok(popupSrc.includes("if (error?.code === 'WRITE_ABORTED_BY_CLEAR_ALL'"), 'Initial save clearAll abort must mark canonicalId in deletedCanonicalIds');
