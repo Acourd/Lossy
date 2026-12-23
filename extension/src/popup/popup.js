@@ -4,21 +4,86 @@
  * 100% Local-first, sin telemetría, sin llamadas de red externas.
  */
 
-// A toolbar popup is auto-sized by Chromium. Give that host its own geometry;
-// viewport limits used by the standalone preview otherwise constrain the host itself.
+// A toolbar popup is auto-sized by Chromium. Give that host a clean 400px width
+// and cap max-height to the viewport without locking native mouse-wheel scrolling.
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof chrome !== 'undefined' && chrome.extension?.getViews) {
   if (chrome.extension.getViews({ type: 'popup' }).includes(window)) {
     const root = document.documentElement;
-    // Bootstrap with a fixed preferred size, then respect any height the host
-    // clamps for a smaller browser window. Never adopt its tiny initial size.
     window.addEventListener('resize', () => {
-      if (window.innerWidth >= 400 && window.innerHeight >= 300) {
+      if (window.innerWidth >= 360 && window.innerHeight >= 300) {
         root.style.setProperty('--action-popup-height', Math.min(600, window.innerHeight) + 'px');
       }
     });
     root.classList.add('action-popup');
   }
 }
+
+(function syncPopupTheme() {
+  if (typeof document === 'undefined') return;
+  const mediaQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: light)')
+    : null;
+  let currentPref = 'system';
+  const apply = (pref) => {
+    const norm = pref === 'light' || pref === 'theme-light' ? 'light'
+      : pref === 'dark' || pref === 'theme-dark' ? 'dark'
+      : 'system';
+    currentPref = norm;
+    if (!document.body) return;
+    if (norm === 'light') {
+      document.body.classList.add('theme-light');
+      document.body.classList.remove('theme-dark');
+    } else if (norm === 'dark') {
+      document.body.classList.remove('theme-light');
+      document.body.classList.add('theme-dark');
+    } else {
+      const osLight = Boolean(mediaQuery && mediaQuery.matches);
+      document.body.classList.toggle('theme-light', osLight);
+      document.body.classList.toggle('theme-dark', !osLight);
+    }
+  };
+  const init = () => {
+    try {
+      const localPref = typeof localStorage !== 'undefined'
+        ? (localStorage.getItem('lossy_theme_preference') || localStorage.getItem('lossy_studio_theme'))
+        : null;
+      if (localPref) apply(localPref);
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        chrome.storage.local.get(['lossy_theme_preference', 'lossy_studio_theme'], (res) => {
+          const pref = res?.lossy_theme_preference || res?.lossy_studio_theme;
+          if (pref) {
+            apply(pref);
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem('lossy_theme_preference', pref); } catch (_) {}
+          } else if (!localPref) {
+            apply('system');
+          }
+        });
+        if (chrome.storage.onChanged?.addListener) {
+          chrome.storage.onChanged.addListener((changes, areaName) => {
+            if (areaName !== 'local') return;
+            if (changes.lossy_theme_preference?.newValue) {
+              apply(changes.lossy_theme_preference.newValue);
+            } else if (changes.lossy_studio_theme?.newValue) {
+              apply(changes.lossy_studio_theme.newValue);
+            }
+          });
+        }
+      } else if (!localPref) {
+        apply('system');
+      }
+      if (mediaQuery && mediaQuery.addEventListener) {
+        mediaQuery.addEventListener('change', () => {
+          if (currentPref === 'system') apply('system');
+        });
+      }
+    } catch (_) {}
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})();
 
 /**
  * Limpia y normaliza texto.
@@ -189,6 +254,7 @@ function initPopup() {
 
   // Botones de Acción
   const btnOpenWorkspace = document.getElementById('btn-open-workspace');
+  const btnInpageSelect = document.getElementById('btn-inpage-select');
   const btnExportMd = document.getElementById('btn-export-md');
   const btnExportJson = document.getElementById('btn-export-json');
   const btnPopupExport = document.getElementById('btn-popup-export');
@@ -208,6 +274,7 @@ function initPopup() {
 
   let extractedData = null;
   let capturePersisted = false;
+  const deletedCanonicalIds = new Set();
   let feedbackTimer = null;
   let isExporting = false;
 
@@ -479,7 +546,10 @@ function initPopup() {
       const observedModel = (pageStatus && pageStatus.model) || (stored && stored.model) || null;
       platformTag.textContent = observedModel ? `${activePlatformLabel.toUpperCase()} · ${observedModel}` : activePlatformLabel.toUpperCase();
       const convEyebrow = document.getElementById('conv-eyebrow');
-      if (convEyebrow) convEyebrow.textContent = `CONVERSACIÓN · ${activePlatformLabel.toUpperCase()}`;
+      if (convEyebrow) {
+        const eyebrowWord = window.Lossy?.I18n?.t ? window.Lossy.I18n.t('CONVERSACIÓN') : 'CONVERSACIÓN';
+        convEyebrow.textContent = `${eyebrowWord} · ${activePlatformLabel.toUpperCase()}`;
+      }
       const visibleTurns = (pageStatus && typeof pageStatus.visibleTurnsCount === 'number') ? pageStatus.visibleTurnsCount : null;
 
       if (stored) {
@@ -533,15 +603,56 @@ function initPopup() {
         disableActions();
       }
 
+      if (btnInpageSelect) btnInpageSelect.disabled = false;
       await updateLibraryStats();
 
     } catch (err) {
+      if (btnInpageSelect) btnInpageSelect.disabled = true;
       setStatus('error', 'Error en detección pasiva', err.message);
       hideStatusAction();
       convCard.classList.add('hidden');
       disableActions();
       await updateLibraryStats();
     }
+  }
+
+  if (btnInpageSelect) {
+    let inpageSelectPending = false;
+    btnInpageSelect.addEventListener('click', () => {
+      if (inpageSelectPending || !currentTab || !currentTab.id) return;
+      inpageSelectPending = true;
+      btnInpageSelect.disabled = true;
+      const tabId = currentTab.id;
+      const finish = (res, err) => {
+        inpageSelectPending = false;
+        btnInpageSelect.disabled = false;
+        if (err || !res || res.error === 'NO_TURNS_VISIBLE' || !res.active) {
+          showFeedback('Abre una conversación activa en ChatGPT o Gemini para seleccionar mensajes.', true);
+          return;
+        }
+        window.close();
+      };
+      chrome.tabs.sendMessage(tabId, { action: 'START_INPAGE_SELECTION' }, (res) => {
+        const err = chrome.runtime.lastError;
+        if (err && chrome.scripting && typeof chrome.scripting.executeScript === 'function') {
+          chrome.scripting.executeScript(
+            { target: { tabId }, files: ['src/platforms/multi_platform_adapter.js', 'src/content/inpage_selector.js'] },
+            () => {
+              const injectErr = chrome.runtime.lastError;
+              if (injectErr) {
+                finish(null, injectErr);
+                return;
+              }
+              chrome.tabs.sendMessage(tabId, { action: 'START_INPAGE_SELECTION' }, (retryRes) => {
+                finish(retryRes, chrome.runtime.lastError);
+              });
+            }
+          );
+          return;
+        }
+        finish(res, err);
+      });
+    });
   }
 
   /**
@@ -627,13 +738,20 @@ function initPopup() {
         const detectedPlat = String(detectedActive.platform || 'chatgpt').toLowerCase();
         const receivedPlat = acquired.source?.platform ? String(acquired.source.platform).toLowerCase() : null;
         let urlInvalid = false;
-        if (acquired.source?.url) {
+        if ((detectedPlat === 'gemini' || detectedPlat === 'claude') && targetConvId && !acquired.source?.url) {
+          urlInvalid = true;
+        } else if (acquired.source?.url) {
           try {
             const u = new URL(acquired.source.url);
             const host = u.hostname.toLowerCase();
             const okHost = detectedPlat === 'claude' ? host === 'claude.ai' : (detectedPlat === 'gemini' ? host === 'gemini.google.com' : (host === 'chatgpt.com' || host === 'chat.openai.com'));
-            const pathId = u.pathname.match(/\/(?:c|chat|app)\/([a-zA-Z0-9_-]+)/)?.[1] || '';
-            if (!okHost || (targetConvId && pathId && pathId !== targetConvId)) urlInvalid = true;
+            const pathRegex = detectedPlat === 'claude'
+              ? /\/chat\/([a-zA-Z0-9_-]+)(?:\/|$)/
+              : (detectedPlat === 'gemini'
+                ? /\/(?:app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)(?:\/|$)/
+                : /\/c\/([a-zA-Z0-9_-]+)(?:\/|$)/);
+            const pathId = u.pathname.match(pathRegex)?.[1] || '';
+            if (!okHost || (targetConvId && (!pathId || pathId !== targetConvId))) urlInvalid = true;
           } catch (_) {
             urlInvalid = true;
           }
@@ -662,6 +780,7 @@ function initPopup() {
 
         extractedData = acquired;
         capturePersisted = false;
+        if (acquired.canonicalId) deletedCanonicalIds.delete(acquired.canonicalId);
         const meta = extractedData.metadata || {};
         const totalMessages = extractedData.messages ? extractedData.messages.length : (meta.totalMessages || 0);
         const integrity = extractedData.integrity?.status || meta.integrity || 'harvested';
@@ -690,9 +809,19 @@ function initPopup() {
               const saveOpts = wipeSnapshot ? { expectedIdbWipeEpoch: wipeSnapshot.idbWipeEpoch } : undefined;
               await db.saveConversation(canonicalConv, saveOpts);
               extractedData = canonicalConv;
+              if (canonicalConv.canonicalId) deletedCanonicalIds.delete(canonicalConv.canonicalId);
               capturePersisted = true;
             }
-          } catch (error) {persistenceError=error;}
+          } catch (error) {
+            persistenceError = error;
+            if (error?.code === 'WRITE_ABORTED_BY_CLEAR_ALL' || /WRITE_ABORTED_BY_CLEAR_ALL/.test(String(error?.message || ''))) {
+              const abortedId = extractedData?.canonicalId || `conv_${extractedData?.source?.platform || 'chatgpt'}_${targetConvId || ''}`;
+              if (abortedId) {
+                extractedData.canonicalId = extractedData.canonicalId || abortedId;
+                deletedCanonicalIds.add(abortedId);
+              }
+            }
+          }
 
           if (totalMessages === 0) {
             setStatus('warning', 'Conversación vacía', 'Inicia un chat con mensajes para exportarlo');
@@ -931,9 +1060,28 @@ function initPopup() {
 
   async function recoverStoredImages() {
     const info=window.Lossy?.ChatGPTAssets?.summary(extractedData||{});
-    if(!info?.missing || !currentTab?.id || !extractedData?.source?.conversationId)return;
+    if(!info?.missing || !currentTab?.id || !extractedData?.source?.conversationId)return{deletedDuringRecovery:false};
     const sourceId=extractedData.source.conversationId;
     const entity=extractedData;
+    const wasPersisted=capturePersisted;
+    let dbForRecovery=null, wipeEpoch=null, idbWipeEpoch=null, recordStillExists=false, deletedDuringRecovery=false;
+    if(wasPersisted && typeof LinerDB!=='undefined' && entity.canonicalId){
+      try{
+        dbForRecovery=new LinerDB();
+        await dbForRecovery.open();
+        wipeEpoch=dbForRecovery.getWipeEpoch();
+        idbWipeEpoch=dbForRecovery._resolveBaselineIdbEpoch();
+        const existingBefore=await dbForRecovery.getConversation(entity.canonicalId);
+        recordStillExists=Boolean(existingBefore);
+        if(!recordStillExists){
+          capturePersisted=false;
+          deletedDuringRecovery=true;
+          deletedCanonicalIds.add(entity.canonicalId);
+        }
+      }catch(_){
+        dbForRecovery=null;
+      }
+    }
     showFeedback('Recuperando las imágenes de la conversación…');
     const response=await new Promise(resolve=>{
       const timer=setTimeout(()=>resolve({success:false}),55000);
@@ -942,11 +1090,29 @@ function initPopup() {
     if(currentConvId!==sourceId)throw new Error('La conversación cambió durante la exportación');
     if(response?.success && response.data?.source?.conversationId===sourceId){
       extractedData={...response.data,canonicalId:entity.canonicalId,updatedAt:new Date().toISOString()};
-      if(typeof LinerDB!=='undefined'){
-        try{await new LinerDB().saveConversation(extractedData);capturePersisted=true;}catch(error){capturePersisted=false;showFeedback('Recursos recuperados, pero no se pudo guardar: '+error.message,true);}
+      if(wasPersisted && recordStillExists && dbForRecovery){
+        try{
+          const stillPresent=await dbForRecovery.getConversation(entity.canonicalId);
+          if(!stillPresent){
+            capturePersisted=false;
+            deletedDuringRecovery=true;
+            deletedCanonicalIds.add(entity.canonicalId);
+          }else{
+            await dbForRecovery.saveConversation(extractedData,{expectedWipeEpoch:wipeEpoch,expectedIdbWipeEpoch:idbWipeEpoch,updateOnlyIfExists:true});
+            capturePersisted=true;
+          }
+        }catch(error){
+          capturePersisted=false;
+          if(error?.code==='RECORD_DELETED'||error?.code==='WRITE_ABORTED_BY_CLEAR_ALL'||/RECORD_DELETED|WRITE_ABORTED_BY_CLEAR_ALL/.test(String(error?.message||''))){
+            deletedDuringRecovery=true;
+            deletedCanonicalIds.add(entity.canonicalId);
+          }
+          showFeedback('Recursos recuperados, pero no se pudo guardar: '+error.message,true);
+        }
       }
     }
     updateAssetReadiness();
+    return{deletedDuringRecovery};
   }
 
   async function exportWithCenter(format, customProfile = null, customOptions = {}) {
@@ -959,11 +1125,21 @@ function initPopup() {
     }
     if (format === 'pdf' && !customOptions.quickPdf) {
       try {
-        await recoverStoredImages();
-        if (!await assertActiveTabIdentityMatches()) return;
         const db = new LinerDB();
+        await db.open().catch(() => {});
+        const pdfWipeEpoch = db.getWipeEpoch();
+        const pdfIdbWipeEpoch = db._resolveBaselineIdbEpoch();
+        const recovery = await recoverStoredImages();
+        if (!await assertActiveTabIdentityMatches()) return;
+        if (recovery?.deletedDuringRecovery || (extractedData?.canonicalId && deletedCanonicalIds.has(extractedData.canonicalId))) {
+          // Record was deleted while recovering images (or in an earlier recovery); do not resurrect it on repeated PDF clicks.
+          return exportWithCenter('pdf', customProfile, { ...customOptions, quickPdf: true });
+        }
         if (!capturePersisted) {
-          try { await db.saveConversation(extractedData); capturePersisted = true; }
+          try {
+            await db.saveConversation(extractedData, { expectedWipeEpoch: pdfWipeEpoch, expectedIdbWipeEpoch: pdfIdbWipeEpoch });
+            capturePersisted = true;
+          }
           catch (_) {
             // Without storage the editor cannot open this capture; download the direct PDF so it is not lost.
             return exportWithCenter('pdf', customProfile, { ...customOptions, quickPdf: true });
@@ -1101,13 +1277,13 @@ function initPopup() {
     if (!container) return;
 
     const quickMeta = {
-      md: { label: 'MD', cls: 'quick-chip-md', icon: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 10V6l2 2 2-2v4M11 6v4"/></svg>' },
-      pdf: { label: 'PDF', cls: 'quick-chip-pdf', icon: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 2h7l3 3v9H3z"/><path d="M6 9h4M6 12h2"/></svg>' },
-      docx: { label: 'DOCX', cls: 'quick-chip-docx', icon: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 2h7l3 3v9H3z"/><path d="M5 8l1.5 4 1.5-4 1.5 4 1.5-4"/></svg>' },
-      html: { label: 'HTML', cls: 'quick-chip-html', icon: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5M9 3l-2 10"/></svg>' },
-      txt: { label: 'TXT', cls: 'quick-chip-txt', icon: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 2h10v12H3z"/><path d="M6 6h4M8 6v6"/></svg>' },
-      json: { label: 'JSON', cls: 'quick-chip-json', icon: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M6 5c-1 0-1 1-1 3s0 3 1 3M10 5c1 0 1 1 1 3s0 3-1 3"/></svg>' },
-      png: { label: 'PNG', cls: 'quick-chip-png', icon: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="12" height="12" rx="2"/><circle cx="6" cy="6" r="1.5"/><path d="m14 11-3-3-5 5"/></svg>' }
+      md: { label: 'MD', cls: 'quick-chip-md', icon: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3H7a2.5 2.5 0 0 0-2.5 2.5v13A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V8L14.5 3Z"/><path d="M14 3v5h5"/><path d="M8.5 15.5v-4l2 2.2 2-2.2v4"/><path d="M15.5 12v3.5"/></svg>' },
+      pdf: { label: 'PDF', cls: 'quick-chip-pdf', icon: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3H7a2.5 2.5 0 0 0-2.5 2.5v13A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V8L14.5 3Z"/><path d="M14 3v5h5"/><path d="M8.5 13h7"/><path d="M8.5 16.5h4.5"/></svg>' },
+      docx: { label: 'DOCX', cls: 'quick-chip-docx', icon: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3H7a2.5 2.5 0 0 0-2.5 2.5v13A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V8L14.5 3Z"/><path d="M14 3v5h5"/><path d="M8.5 12.5h7"/><path d="M8.5 15.5h7"/><path d="M8.5 18.5h4"/></svg>' },
+      html: { label: 'HTML', cls: 'quick-chip-html', icon: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>' },
+      txt: { label: 'TXT', cls: 'quick-chip-txt', icon: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h12M4 18h8"/></svg>' },
+      json: { label: 'JSON', cls: 'quick-chip-json', icon: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6.5A2.5 2.5 0 0 0 4 6.5V10a2 2 0 0 1-1.5 2 2 2 0 0 1 1.5 2v3.5A2.5 2.5 0 0 0 6.5 20H8"/><path d="M16 4h1.5A2.5 2.5 0 0 1 20 6.5V10a2 2 0 0 0 1.5 2 2 2 0 0 0-1.5 2v3.5A2.5 2.5 0 0 1 17.5 20H16"/></svg>' },
+      png: { label: 'PNG', cls: 'quick-chip-png', icon: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-6 6-2.5-2.5L3 19"/></svg>' }
     };
 
     container.innerHTML = '';
@@ -1122,7 +1298,7 @@ function initPopup() {
       btn.classList.add('quick-format-card');
       const notes={md:'Detección auto',pdf:'Seleccionar y revisar',docx:'Documento editable',html:'Archivo navegable',txt:'Texto sin formato',json:'Datos originales',png:'Vista en imagen'};
       const badges={md:'',pdf:'Gráficas',docx:'Tablas',html:'Offline',txt:'',json:'',png:''};
-      btn.innerHTML = '<span class="quick-icon-wrap" aria-hidden="true">'+meta.icon+'</span><span class="quick-format-label">'+meta.label+'</span><span class="quick-format-note">'+notes[fmt]+'</span><span class="quick-format-badge">'+(badges[fmt]||'')+'</span>';
+      btn.innerHTML = '<span class="quick-icon-wrap" aria-hidden="true">'+meta.icon+'</span><span class="quick-format-label">'+meta.label+'</span><span class="quick-format-note">'+notes[fmt]+'</span><span class="quick-format-badge" aria-hidden="true">'+(badges[fmt]||'')+'</span>';
       btn.setAttribute('aria-label','Exportar '+meta.label);
       btn.addEventListener('click', () => triggerExport(btn, () => exportWithCenter(fmt)));
       container.appendChild(btn);

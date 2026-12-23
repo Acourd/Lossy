@@ -55,7 +55,12 @@
       if (EXPECTED_HOSTS_BY_PLATFORM.chatgpt.has(host)) platform = 'chatgpt';
       else if (EXPECTED_HOSTS_BY_PLATFORM.claude.has(host)) platform = 'claude';
       else if (EXPECTED_HOSTS_BY_PLATFORM.gemini.has(host)) platform = 'gemini';
-      const pathMatch = u.pathname.match(/\/(?:c|chat|app)\/([a-zA-Z0-9_-]+)/);
+      const pathRegex = platform === 'claude'
+        ? /\/chat\/([a-zA-Z0-9_-]+)(?:\/|$)/
+        : (platform === 'gemini'
+          ? /\/(?:app|gem\/[^/]+)\/([a-zA-Z0-9_-]+)(?:\/|$)/
+          : /\/c\/([a-zA-Z0-9_-]+)(?:\/|$)/);
+      const pathMatch = u.pathname.match(pathRegex);
       return {
         host,
         platform,
@@ -136,14 +141,6 @@
     const incomingMsgs = Array.isArray(incoming.messages) ? incoming.messages : [];
     const existingCount = existingMsgs.length;
     const incomingCount = incomingMsgs.length;
-    if (!incoming.forceOverwrite && existingCount > 0) {
-      if (incomingCount === 0) {
-        return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt };
-      }
-      if (isCompleteStatus(existing.integrity?.status) && isPartialStatus(incoming.integrity?.status)) {
-        return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt };
-      }
-    }
     const stableFileId = asset => {
       for (const value of [asset.fileId, asset.assetPointer, asset.id, asset.assetId]) {
         if (typeof value !== 'string') continue;
@@ -193,6 +190,37 @@
       }
       return hydrated;
     };
+    if (!incoming.forceOverwrite && existingCount > 0) {
+      if (incomingCount === 0) {
+        return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt };
+      }
+      if (isCompleteStatus(existing.integrity?.status) && isPartialStatus(incoming.integrity?.status)) {
+        const existingMethod = String(existing.source?.acquisitionMethod || existing.integrity?.acquisitionMethod || '').toLowerCase();
+        const existingVerified = existingMethod === 'structured-session' || existing.integrity?.browserVerified === true;
+        if (existingVerified || incomingCount < existingCount) {
+          // Still absorb newly recovered binaries from incoming for matching assets without dropping existing messages.
+          const incAtts = (incoming.attachments || []).filter(hasBinary);
+          const mergedAtts = incAtts.length ? hydrate(existing.attachments || [], incAtts, false) : existing.attachments;
+          const incMsgById = new Map(incomingMsgs.filter(m => m && m.id).map(m => [m.id, m]));
+          const mergedMsgs = incAtts.length || incomingMsgs.some(m => (m?.attachments || []).some(hasBinary) || (m?.content?.attachments || []).some(hasBinary))
+            ? existingMsgs.map(em => {
+                const im = em?.id ? incMsgById.get(em.id) : null;
+                const imAtts = [...incAtts, ...(im?.attachments || []), ...(im?.content?.attachments || [])].filter(hasBinary);
+                if (!imAtts.length) return em;
+                const nextAtts = Array.isArray(em.attachments) ? hydrate(em.attachments, imAtts, false) : undefined;
+                const nextContentAtts = Array.isArray(em.content?.attachments) ? hydrate(em.content.attachments, imAtts, false) : undefined;
+                if (!nextAtts && !nextContentAtts) return em;
+                return {
+                  ...em,
+                  ...(nextAtts ? { attachments: nextAtts } : {}),
+                  ...(em.content && nextContentAtts ? { content: { ...em.content, attachments: nextContentAtts } } : {})
+                };
+              })
+            : existingMsgs;
+          return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt, messages: mergedMsgs, attachments: mergedAtts };
+        }
+      }
+    }
     const mergeMonotonicCodeBlocks = (oldBlocks, newBlocks) => {
       const a = Array.isArray(oldBlocks) ? oldBlocks : [];
       const b = Array.isArray(newBlocks) ? newBlocks : [];
@@ -324,7 +352,7 @@
       const incomingIds = new Set(incomingMsgs.filter(m => m && m.id).map(m => m.id));
       const missingOld = existingMsgs.filter(m => m && m.id && !incomingIds.has(m.id));
       const hasOverlap = overlaps.length > 0;
-      const isAuthoritativeUpgrade = !hasOverlap && incomingCount > existingCount && !isCompleteStatus(existing.integrity?.status);
+      const isAuthoritativeUpgrade = !hasOverlap && incomingCount > existingCount && !isCompleteStatus(existing.integrity?.status) && isCompleteStatus(incoming.integrity?.status);
       if (missingOld.length > 0 && !isAuthoritativeUpgrade) {
         // Anchor-preserving chronological merge: preserves prior messages, merges overlaps, places leading/middle/trailing incoming messages in order
         const mergedExisting = existingMsgs.slice();
@@ -654,6 +682,11 @@
 
       const prepare = existing => {
         this._assertWriteEpoch(writeEpoch, options);
+        if (options.updateOnlyIfExists && !existing) {
+          const err = new Error('RECORD_DELETED');
+          err.code = 'RECORD_DELETED';
+          throw err;
+        }
         const conflictMsg = hasConflictingIdentity(conv, existing);
         if (conflictMsg) {
           const err = new Error(conflictMsg);

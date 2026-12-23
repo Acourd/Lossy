@@ -135,7 +135,7 @@
   const files=await zip.unzip(buffer,{maxEntries:65534});if(!files['project.json'])throw Error('Este ZIP no contiene un proyecto Lossy (project.json)');
   const receiptPath=['portability/receipt.json','receipt.json'].find(name=>files[name]);if(!receiptPath)throw Error('El proyecto no contiene un recibo de integridad');
   const receipt=JSON.parse(text(files[receiptPath])),hashes=receipt.fileHashes;if(!hashes||typeof hashes!=='object'||Array.isArray(hashes))throw Error('Recibo de proyecto inválido');
-  for(const[name,bytes]of Object.entries(files)){if(name===receiptPath)continue;if(!Object.hasOwn(hashes,name)||!/^[a-f\d]{64}$/i.test(hashes[name])||crypto.sha256(bytes)!==hashes[name])throw Error('El paquete está incompleto o fue modificado: '+name);}
+  for(const[name,bytes]of Object.entries(files)){if(name===receiptPath)continue;if(!Object.hasOwn(hashes,name)||!/^[a-f\d]{64}$/i.test(hashes[name])||crypto.sha256(bytes)!==hashes[name].toLowerCase())throw Error('El paquete está incompleto o fue modificado: '+name);}
   for(const name of Object.keys(hashes))if(!files[name])throw Error('Falta un archivo del proyecto: '+name);
   const raw=JSON.parse(text(files['project.json']));if(!['1.0','1.1'].includes(raw.version)||typeof raw.name!=='string'||!raw.name.trim()||raw.name.length>500||!Array.isArray(raw.sourceIds)||raw.sourceIds.length>20000||raw.sourceIds.some(id=>typeof id!=='string'||!id))throw Error('Formato de proyecto no reconocido');
   if(new Set(raw.sourceIds).size!==raw.sourceIds.length)throw Error('El proyecto contiene identificadores de fuente repetidos');

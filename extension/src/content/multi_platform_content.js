@@ -27,6 +27,7 @@
   let lastDomState = null;
   let pendingNavTransition = false;
   let domObserverInitialized = false;
+  let baselineTimer = null;
   const foreignSignaturesByConv = new Map(); // convId -> Set<string>
   const foreignTurnsByConv = new Map();      // convId -> Set<string>
 
@@ -61,7 +62,9 @@
     const rawUrl = String(att.sourceURL || att.url || '').trim();
     const rawData = typeof att.dataURI === 'string' && att.dataURI.trim()
       ? att.dataURI.trim()
-      : (/^data:/i.test(rawUrl) ? rawUrl : '');
+      : (typeof att.rawSvg === 'string' && att.rawSvg.trim()
+        ? att.rawSvg.trim()
+        : (/^data:/i.test(rawUrl) ? rawUrl : ''));
     const d = rawData ? `d:${hashFullString64(rawData)}` : '';
     const u = (!/^data:/i.test(rawUrl) && rawUrl) ? `u:${rawUrl}` : '';
     const uc = (!/^data:/i.test(rawUrl) && rawUrl) ? `uc:${canonicalizeImageUrl(rawUrl)}` : '';
@@ -139,20 +142,36 @@
     };
   }
 
+  function normalizeDeclaredConvId(raw) {
+    return String(raw || '').trim().replace(/^c_/i, '');
+  }
+
+  function isSidebarNavigationNode(node) {
+    if (!node || typeof node.closest !== 'function') return false;
+    return Boolean(node.closest(
+      'nav, aside, bard-sidenav, side-navigation-content, conversations-list, [role="navigation"], [data-test-id="conversations-list"]'
+    ));
+  }
+
   function detectDomDeclaredConversationId() {
     if (typeof document === 'undefined' || !document.querySelector) return null;
-    const scoped = document.querySelector('main [data-conversation-id], [role="main"] [data-conversation-id]');
-    const el = scoped || document.querySelector('[data-conversation-id]');
-    const val = el?.getAttribute?.('data-conversation-id');
-    return val ? String(val).trim() : null;
+    const scoped = document.querySelector('main [data-conversation-id], [role="main"] [data-conversation-id], chat-window [data-conversation-id]');
+    if (scoped && !isSidebarNavigationNode(scoped)) {
+      const val = scoped.getAttribute?.('data-conversation-id');
+      if (val && String(val).trim()) return normalizeDeclaredConvId(val);
+    }
+    const el = document.querySelector('[data-conversation-id]');
+    if (el && !isSidebarNavigationNode(el)) {
+      const val = el.getAttribute?.('data-conversation-id');
+      if (val && String(val).trim()) return normalizeDeclaredConvId(val);
+    }
+    return null;
   }
 
   function matchesAnyForeignDom(targetConvId, sig, turns, opts = {}) {
     const ignoreUnhydratedRemote = Boolean(opts.ignoreUnhydratedRemote);
     const domCid = detectDomDeclaredConversationId();
-    if (domCid && targetConvId && domCid === targetConvId) {
-      return false;
-    }
+    const domMatchesTarget = Boolean(domCid && targetConvId && domCid === targetConvId);
     if (!turns || turns.length === 0) {
       for (const [cid, sigSet] of foreignSignaturesByConv.entries()) {
         if (targetConvId && cid === targetConvId) continue;
@@ -214,6 +233,30 @@
         if (pt.r === 'user') return false;
         return matches[i].textMatch || (!pt.b && matches[i].attMatch);
       });
+      const hasDistinctFreshAiTurn = parsedTurns.some((pt, i) =>
+        pt.r !== 'user' && ((pt.b.length > 0 && !matches[i].textMatch) || (pt.a.length > 0 && !matches[i].attMatch))
+      );
+      const isGenericShortFiller = (text) => {
+        const t = String(text || '').trim();
+        if (!t || t.length > 24 || /\d/.test(t)) return false;
+        return /^(?:ok(?:ay)?|listo|de nada|con gusto|claro|gracias|perfecto|entendido|sure|done|got it|you'?re welcome|¡?de nada!?|¡?listo!?)[.!?]*$/i.test(t);
+      };
+      const hasNonGenericStaleAi = parsedTurns.some((pt, i) => {
+        if (pt.r === 'user') return false;
+        return (matches[i].textMatch && !isGenericShortFiller(pt.b)) || matches[i].attMatch;
+      });
+      if (domMatchesTarget) {
+        // When the container declares the target conversation ID, reject mixed DOM carrying
+        // ANY non-generic foreign assistant turn (even short factual replies like dates) or
+        // only stale assistant turns; allow only generic short filler alongside a distinct fresh user turn.
+        const hasDistinctFreshUserTurn = parsedTurns.some((pt, i) =>
+          pt.r === 'user' && ((pt.b.length > 0 && !matches[i].textMatch) || (pt.a.length > 0 && !matches[i].attMatch))
+        );
+        if (hasNonGenericStaleAi || (hasStaleAiContent && !hasDistinctFreshAiTurn && !hasDistinctFreshUserTurn)) {
+          return true;
+        }
+        continue;
+      }
       if (hasStaleAiContent) {
         return true;
       }
@@ -243,26 +286,41 @@
   }
 
   function bumpNavigation(preNavSnap = null) {
-    const prevCid = preNavSnap?.convId || lastObservedUrlConvId || lastDomState?.convId || '__unknown__';
-    if (preNavSnap && preNavSnap.signature) {
-      recordForeignDom(prevCid, preNavSnap);
-      if (preNavSnap.convId) lastDomState = preNavSnap;
-    } else if (lastObservedHref) {
-      const fallbackSnap = extractSnapshotForHref(lastObservedHref);
-      if (fallbackSnap && fallbackSnap.signature) {
-        recordForeignDom(prevCid, fallbackSnap);
-        lastDomState = fallbackSnap;
+    const nextHref = (typeof window !== 'undefined' && window.location) ? (window.location.href || '') : '';
+    const nextInfo = getAdapter()?.detectPlatform?.(nextHref);
+    const nextConvId = nextInfo?.conversationId || null;
+    const prevUrlInfo = lastObservedHref ? getAdapter()?.detectPlatform?.(lastObservedHref) : null;
+    const prevConvId = preNavSnap?.convId || prevUrlInfo?.conversationId || lastObservedUrlConvId || null;
+
+    // Only record foreign DOM when navigating away from an identified conversation to a different route.
+    // Promoting a root/new-chat URL (/app -> /app/<newId>) must NOT record the new chat's own DOM as foreign.
+    if (prevConvId && prevConvId !== nextConvId) {
+      if (preNavSnap && preNavSnap.signature && preNavSnap.convId === prevConvId) {
+        recordForeignDom(prevConvId, preNavSnap);
+        lastDomState = preNavSnap;
+      } else if (lastObservedHref && nextHref === lastObservedHref) {
+        const fallbackSnap = extractSnapshotForHref(lastObservedHref);
+        if (fallbackSnap && fallbackSnap.signature && fallbackSnap.convId === prevConvId) {
+          recordForeignDom(prevConvId, fallbackSnap);
+          lastDomState = fallbackSnap;
+        }
+      } else if (lastDomState && lastDomState.convId === prevConvId && lastDomState.signature) {
+        recordForeignDom(prevConvId, lastDomState);
       }
     }
+
     navGeneration++;
-    pendingNavTransition = true;
+    pendingNavTransition = Boolean(prevConvId && prevConvId !== nextConvId);
+    if (baselineTimer) {
+      clearTimeout(baselineTimer);
+      baselineTimer = null;
+    }
     if (activeAbortController) {
       try { activeAbortController.abort(); } catch (_) {}
     }
     if (typeof window !== 'undefined' && window.location) {
-      lastObservedHref = window.location.href || '';
-      const nextInfo = getAdapter()?.detectPlatform?.(lastObservedHref);
-      lastObservedUrlConvId = nextInfo?.conversationId || null;
+      lastObservedHref = nextHref;
+      lastObservedUrlConvId = nextConvId;
     }
   }
 
@@ -294,19 +352,29 @@
               const preSnap = prevHref === lastObservedHref
                 ? extractSnapshotForHref(prevHref)
                 : null;
-              const prevCid = preSnap?.convId || lastObservedUrlConvId || lastDomState?.convId || '__unknown__';
-              if (preSnap && preSnap.signature) {
+              const prevCid = preSnap?.convId || lastObservedUrlConvId || null;
+              const res = orig(...args);
+              const nextHref = window.location?.href || '';
+              const nextCid = getAdapter()?.detectPlatform?.(nextHref)?.conversationId || null;
+              if (preSnap && preSnap.signature && prevCid && prevCid !== nextCid) {
                 recordForeignDom(prevCid, preSnap);
                 lastDomState = { ...preSnap, convId: prevCid };
               }
-              const res = orig(...args);
-              checkRouteChanged(preSnap ? { ...preSnap, convId: prevCid } : null);
+              checkRouteChanged(preSnap && prevCid ? { ...preSnap, convId: prevCid } : null);
               return res;
             };
           } catch (_) {}
         }
       }
     }
+    const scheduleDomBaseline = () => {
+      if (baselineTimer) return;
+      baselineTimer = setTimeout(() => {
+        baselineTimer = null;
+        if (checkRouteChanged()) return;
+        recordCurrentDomBaseline();
+      }, 250);
+    };
     if (!domObserverInitialized && typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
       domObserverInitialized = true;
       try {
@@ -314,7 +382,7 @@
         if (rootNode) {
           const observer = new MutationObserver(() => {
             if (checkRouteChanged()) return;
-            recordCurrentDomBaseline();
+            scheduleDomBaseline();
           });
           observer.observe(rootNode, { childList: true, subtree: true, characterData: true });
         }
@@ -324,10 +392,32 @@
 
   initNavigationTracking();
 
+  function detectMagicImageMime(b) {
+    if (!b || b.length < 3) return null;
+    if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47 && b[4] === 0x0D && b[5] === 0x0A && b[6] === 0x1A && b[7] === 0x0A) return 'image/png';
+    if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+    if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61) return 'image/gif';
+    if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+    if (b.length >= 16 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+      const boxSize = ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+      const boxEnd = boxSize === 0 ? b.length : boxSize;
+      if (boxEnd >= 16 && boxEnd <= b.length && ((boxEnd - 16) % 4) === 0) {
+        const readFourCC = (off) => String.fromCharCode(b[off], b[off + 1], b[off + 2], b[off + 3]);
+        const major = readFourCC(8);
+        if (major === 'avif' || major === 'avis') return 'image/avif';
+        for (let off = 16; off + 4 <= boxEnd; off += 4) {
+          const brand = readFourCC(off);
+          if (brand === 'avif' || brand === 'avis') return 'image/avif';
+        }
+      }
+    }
+    return null;
+  }
+
   async function fetchAsDataUri(url, externalSignal) {
     if (!url) return null;
     if (/^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(url)) return { dataURI: url, mimeType: url.slice(5, url.indexOf(';')) };
-    if (!/^https?:\/\//i.test(url)) return null;
+    if (!/^(?:https?:|blob:)/i.test(url)) return null;
     const perReq = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const onExternalAbort = () => perReq?.abort();
     if (externalSignal) {
@@ -337,25 +427,71 @@
     const timer = perReq ? setTimeout(() => perReq.abort(), FETCH_TIMEOUT_MS) : null;
     try {
       const res = await fetch(url, { credentials: 'include', signal: perReq?.signal });
-      if (!res.ok) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const contentLen = Number(res.headers?.get('content-length') || 0);
       if (contentLen > MAX_IMAGE_BYTES) return null;
       const blob = await res.blob();
       if (!blob || !blob.size || blob.size > MAX_IMAGE_BYTES) return null;
-      const mimeType = String(blob.type || '').split(';')[0].trim().toLowerCase();
-      if (!SAFE_RASTER_MIME.test(mimeType)) return null;
-      const dataURI = await new Promise((resolve) => {
-        const reader = new FileReader();
-        const readTimer = setTimeout(() => resolve(null), 5000);
-        reader.onloadend = () => {
-          clearTimeout(readTimer);
-          resolve(typeof reader.result === 'string' && SAFE_RASTER_MIME.test(mimeType) ? reader.result : null);
-        };
-        reader.onerror = () => { clearTimeout(readTimer); resolve(null); };
-        reader.readAsDataURL(blob);
-      });
-      return dataURI ? { dataURI, mimeType } : null;
+      const declaredMime = String(blob.type || '').split(';')[0].trim().toLowerCase();
+      if (declaredMime && !SAFE_RASTER_MIME.test(declaredMime) && declaredMime !== 'application/octet-stream') return null;
+      let buf = null;
+      if (typeof blob.arrayBuffer === 'function') {
+        buf = await blob.arrayBuffer();
+      } else if (typeof FileReader !== 'undefined') {
+        buf = await new Promise((resolve) => {
+          const r = new FileReader();
+          const rt = setTimeout(() => resolve(null), 5000);
+          r.onloadend = () => { clearTimeout(rt); resolve(r.result instanceof ArrayBuffer ? r.result : null); };
+          r.onerror = () => { clearTimeout(rt); resolve(null); };
+          r.readAsArrayBuffer(blob);
+        });
+      }
+      if (!buf || !buf.byteLength || buf.byteLength > MAX_IMAGE_BYTES) return null;
+      const bytes = new Uint8Array(buf);
+      const detectedMime = detectMagicImageMime(bytes);
+      if (!detectedMime) return null;
+      let dataURI = null;
+      if (typeof btoa === 'function') {
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        dataURI = `data:${detectedMime};base64,${btoa(bin)}`;
+      } else if (typeof Buffer !== 'undefined') {
+        dataURI = `data:${detectedMime};base64,${Buffer.from(bytes).toString('base64')}`;
+      } else if (typeof FileReader !== 'undefined') {
+        const readTarget = typeof Blob !== 'undefined'
+          ? new Blob([bytes], { type: detectedMime })
+          : (declaredMime === detectedMime ? blob : null);
+        if (readTarget) {
+          dataURI = await new Promise((resolve) => {
+            const r = new FileReader();
+            const rt = setTimeout(() => resolve(null), 5000);
+            r.onloadend = () => { clearTimeout(rt); resolve(typeof r.result === 'string' ? r.result : null); };
+            r.onerror = () => { clearTimeout(rt); resolve(null); };
+            r.readAsDataURL(readTarget);
+          });
+        }
+      }
+      return dataURI ? { dataURI, mimeType: detectedMime } : null;
     } catch (_) {
+      if (/^https:\/\//i.test(url) && !externalSignal?.aborted && typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+        try {
+          const swRes = await new Promise((resolve) => {
+            try {
+              chrome.runtime.sendMessage({ action: 'FETCH_IMAGE_DATA_URI', url }, (r) => {
+                const err = chrome.runtime?.lastError;
+                resolve(err ? null : r);
+              });
+            } catch (_) {
+              resolve(null);
+            }
+          });
+          if (swRes && swRes.success && typeof swRes.dataURI === 'string' && SAFE_RASTER_MIME.test(swRes.mimeType || '')) {
+            return { dataURI: swRes.dataURI, mimeType: swRes.mimeType };
+          }
+        } catch (_) {}
+      }
       return null;
     } finally {
       if (timer) clearTimeout(timer);
@@ -363,15 +499,189 @@
     }
   }
 
+  async function rasterizeSvgToPngDataUri(rawSvg, width, height, bgColor) {
+    if (!rawSvg || typeof document === 'undefined' || typeof Image === 'undefined' || typeof URL === 'undefined' || typeof Blob === 'undefined') {
+      return null;
+    }
+    const blob = new Blob([rawSvg], { type: 'image/svg+xml;charset=utf-8' });
+    const objUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        const t = setTimeout(() => reject(new Error('SVG timeout')), 5000);
+        image.onload = () => { clearTimeout(t); resolve(image); };
+        image.onerror = () => { clearTimeout(t); reject(new Error('SVG load error')); };
+        image.src = objUrl;
+      });
+      const w = Math.max(80, Math.min(2048, Number(width) || img.naturalWidth || 480));
+      const h = Math.max(60, Math.min(2048, Number(height) || img.naturalHeight || 320));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = (typeof bgColor === 'string' && bgColor.trim()) ? bgColor.trim() : '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const uri = canvas.toDataURL('image/png');
+      return uri && uri.startsWith('data:image/png') ? uri : null;
+    } catch (_) {
+      return null;
+    } finally {
+      try { URL.revokeObjectURL(objUrl); } catch (_) {}
+    }
+  }
+
+  function findScrollableAncestor(el) {
+    let cur = el?.parentElement || null;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      try {
+        const cs = typeof getComputedStyle === 'function' ? getComputedStyle(cur) : null;
+        if (cs && /(?:auto|scroll)/.test(cs.overflowY || '') && cur.scrollHeight > cur.clientHeight + 20) {
+          return cur;
+        }
+      } catch (_) {}
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  let lastVisibleCaptureAt = 0;
+
+  async function sleepAbortable(ms, signal) {
+    if (ms <= 0 || signal?.aborted) return;
+    await new Promise((resolve) => {
+      const t = setTimeout(() => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => { clearTimeout(t); resolve(); };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+
+  async function requestVisibleTabCapture(signal, expectedUrl) {
+    if (signal?.aborted) return { success: false, error: 'Abortado' };
+    const waitMs = Math.max(0, 600 - (Date.now() - lastVisibleCaptureAt));
+    if (waitMs > 0) await sleepAbortable(waitMs, signal);
+    if (signal?.aborted) return { success: false, error: 'Abortado' };
+    const targetUrl = expectedUrl || (typeof window !== 'undefined' && window.location ? window.location.href : '');
+    const attempt = () => new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ action: 'CAPTURE_VISIBLE_TAB', expectedUrl: targetUrl }, (r) => {
+          const err = chrome.runtime?.lastError;
+          resolve(err ? { success: false, error: err.message } : (r || { success: false, error: 'Sin respuesta' }));
+        });
+      } catch (e) {
+        resolve({ success: false, error: e.message });
+      }
+    });
+    lastVisibleCaptureAt = Date.now();
+    let res = await attempt();
+    if (!res.success && !signal?.aborted && /MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND|quota/i.test(String(res.error || ''))) {
+      await sleepAbortable(650, signal);
+      if (signal?.aborted) return { success: false, error: 'Abortado' };
+      lastVisibleCaptureAt = Date.now();
+      res = await attempt();
+    }
+    return res;
+  }
+
+  async function captureElementRegionDataUri(el, signal) {
+    if (signal?.aborted) return null;
+    if (!el || typeof el.getBoundingClientRect !== 'function' || typeof document === 'undefined' || typeof Image === 'undefined') {
+      return null;
+    }
+    if (document.visibilityState && document.visibilityState !== 'visible') return null;
+    if (typeof chrome === 'undefined' || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') {
+      return null;
+    }
+    const startHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
+    try {
+      if (typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
+      await sleepAbortable(200, signal);
+      if (signal?.aborted || (document.visibilityState && document.visibilityState !== 'visible')) return null;
+      if ((typeof window !== 'undefined' && window.location ? window.location.href : '') !== startHref) return null;
+      const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
+      const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
+      let rect = el.getBoundingClientRect();
+      // Keep chart card clear of Gemini's floating bottom prompt bar (~120px)
+      if (vh > 300 && rect && rect.bottom > vh - 120 && rect.top > 80) {
+        const scroller = findScrollableAncestor(el);
+        const shift = Math.min(rect.top - 72, rect.bottom - (vh - 125));
+        if (scroller && shift > 0) {
+          scroller.scrollTop += shift;
+          await sleepAbortable(120, signal);
+          if (signal?.aborted || (document.visibilityState && document.visibilityState !== 'visible')) return null;
+          if ((typeof window !== 'undefined' && window.location ? window.location.href : '') !== startHref) return null;
+        }
+      }
+
+      const capRes = await requestVisibleTabCapture(signal, startHref);
+      if (signal?.aborted || (document.visibilityState && document.visibilityState !== 'visible')) return null;
+      if ((typeof window !== 'undefined' && window.location ? window.location.href : '') !== startHref) return null;
+      if (!capRes || !capRes.success || typeof capRes.dataURI !== 'string') {
+        console.warn('[Lossy] CAPTURE_VISIBLE_TAB falló:', capRes?.error || 'desconocido');
+        return null;
+      }
+      if (!capRes.capturedUrl || capRes.capturedUrl !== startHref) {
+        return null;
+      }
+
+      // Re-measure right after capture to ensure geometry didn't drift during throttle wait
+      rect = el.getBoundingClientRect();
+      if (!rect || rect.width < 40 || rect.height < 40) return null;
+      const cropLeft = Math.max(0, rect.left);
+      const cropTop = Math.max(0, rect.top);
+      const cropRight = vw > 0 ? Math.min(vw, rect.right) : rect.right;
+      const cropBottom = vh > 0 ? Math.min(vh, rect.bottom) : rect.bottom;
+      const cropW = cropRight - cropLeft;
+      const cropH = cropBottom - cropTop;
+      if (cropW < 40 || cropH < 40) return null;
+
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        const t = setTimeout(() => reject(new Error('Tab capture decode timeout')), 5000);
+        image.onload = () => { clearTimeout(t); resolve(image); };
+        image.onerror = () => { clearTimeout(t); reject(new Error('Tab capture decode error')); };
+        image.src = capRes.dataURI;
+      });
+
+      const scaleX = vw > 0 ? (img.naturalWidth / vw) : (window.devicePixelRatio || 1);
+      const scaleY = vh > 0 ? (img.naturalHeight / vh) : (window.devicePixelRatio || 1);
+      const sx = Math.max(0, Math.round(cropLeft * scaleX));
+      const sy = Math.max(0, Math.round(cropTop * scaleY));
+      const sw = Math.min(img.naturalWidth - sx, Math.max(1, Math.round(cropW * scaleX)));
+      const sh = Math.min(img.naturalHeight - sy, Math.max(1, Math.round(cropH * scaleY)));
+      if (sw < 20 || sh < 20) return null;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = sw;
+      canvas.height = sh;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      const uri = canvas.toDataURL('image/png');
+      return uri && uri.startsWith('data:image/png') ? uri : null;
+    } catch (err) {
+      console.warn('[Lossy] captureElementRegionDataUri error:', err?.message || err);
+      return null;
+    }
+  }
+
   async function hydrateConversationImages(conv, signal) {
     if (!conv || !Array.isArray(conv.messages)) return conv;
     const allAtts = [];
     const pending = [];
+    const visualPending = [];
     for (const msg of conv.messages) {
       const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
       for (const att of atts) {
         allAtts.push(att);
-        if (!att.dataURI && att.sourceURL) pending.push(att);
+        if (!att.dataURI && (att.sourceURL || att.rawSvg)) pending.push(att);
+        else if (!att.dataURI && att._captureEl) visualPending.push(att);
       }
     }
     let cursor = 0;
@@ -380,12 +690,29 @@
       while (cursor < pending.length) {
         if (signal?.aborted) break;
         const att = pending[cursor++];
+        if (att.rawSvg) {
+          const pngUri = await rasterizeSvgToPngDataUri(att.rawSvg, att.svgWidth, att.svgHeight, att.svgBgColor);
+          if (pngUri) {
+            att.dataURI = pngUri;
+            att.mimeType = 'image/png';
+            att.availability = 'embedded';
+          } else if (att._captureEl) {
+            visualPending.push(att);
+          }
+          delete att.rawSvg;
+          delete att.svgWidth;
+          delete att.svgHeight;
+          delete att.svgBgColor;
+          if (att.dataURI) delete att._captureEl;
+          continue;
+        }
         const hydrated = await fetchAsDataUri(att.sourceURL, signal);
         if (hydrated && hydrated.dataURI) {
           att.dataURI = hydrated.dataURI;
           att.mimeType = hydrated.mimeType || att.mimeType || 'image/png';
           const ext = att.mimeType.includes('jpeg') || att.mimeType.includes('jpg') ? 'jpg'
             : att.mimeType.includes('webp') ? 'webp'
+            : att.mimeType.includes('avif') ? 'avif'
             : att.mimeType.includes('gif') ? 'gif' : 'png';
           if (att.filename && /\.png$/i.test(att.filename) && ext !== 'png') {
             att.filename = att.filename.replace(/\.png$/i, `.${ext}`);
@@ -394,6 +721,39 @@
         }
       }
     }));
+
+    // Sequential region capture for sandboxed iframes / visual charts (needs viewport scroll)
+    if (visualPending.length > 0 && !signal?.aborted) {
+      const prevScrollX = typeof window !== 'undefined' ? (window.scrollX || 0) : 0;
+      const prevScrollY = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
+      const scroller = findScrollableAncestor(visualPending[0]?._captureEl);
+      const prevScrollerTop = scroller ? scroller.scrollTop : null;
+      for (const att of visualPending) {
+        if (signal?.aborted) break;
+        const el = att._captureEl;
+        delete att._captureEl;
+        if (!el || att.dataURI) continue;
+        const regionUri = await captureElementRegionDataUri(el, signal);
+        if (regionUri) {
+          att.dataURI = regionUri;
+          att.mimeType = 'image/png';
+          att.availability = 'embedded';
+        }
+      }
+      try {
+        if (scroller && prevScrollerTop !== null) scroller.scrollTop = prevScrollerTop;
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+          window.scrollTo(prevScrollX, prevScrollY);
+        }
+      } catch (_) {}
+    }
+
+    // Strip any leftover non-serializable DOM references before messaging/storage
+    for (const att of allAtts) {
+      if (att && Object.prototype.hasOwnProperty.call(att, '_captureEl')) {
+        delete att._captureEl;
+      }
+    }
     conv.attachments = allAtts;
     return conv;
   }
@@ -465,7 +825,8 @@
             let sig = turns.join('\n---\n');
             const domDeclMismatch = () => {
               const domCid = detectDomDeclaredConversationId();
-              return Boolean(domCid && startConvId && domCid !== startConvId);
+              const normStart = normalizeDeclaredConvId(startConvId);
+              return Boolean(domCid && normStart && domCid !== normStart);
             };
             const isStaleFromOtherConv = (ignoreUnhydratedRemote = false) => {
               if (domDeclMismatch()) return true;
@@ -478,8 +839,8 @@
             const needsPostNavRenderWait = () => pendingNavTransition && !sig;
 
             if (isStaleFromOtherConv(false) || needsPostNavRenderWait()) {
-              for (let waitStep = 0; waitStep < 8; waitStep++) {
-                await new Promise(r => setTimeout(r, 80));
+              for (let waitStep = 0; waitStep < 12; waitStep++) {
+                await new Promise(r => setTimeout(r, 100));
                 if (controller?.signal?.aborted || checkRouteChanged() || navGeneration !== startNavGen || (window.location?.href || '') !== startHref) {
                   sendResponse({ success: false, error: 'NAVIGATION_ABORT: La conversación cambió durante la espera de convergencia DOM.' });
                   return;
@@ -544,6 +905,29 @@
             sendResponse({ success: false, error: err.message });
           } finally {
             if (activeAbortController === controller) activeAbortController = null;
+          }
+        })();
+        return true;
+      }
+
+      if (message.action === 'RESOLVE_CONVERSATION_ASSETS') {
+        checkRouteChanged();
+        const curInfo = adapter ? adapter.detectPlatform(window.location?.href || '') : null;
+        if (!curInfo || (message.conversationId && curInfo.conversationId !== message.conversationId)) {
+          sendResponse({ success: false, error: 'SOURCE_IDENTITY_MISMATCH: La conversación activa no coincide.' });
+          return false;
+        }
+        (async () => {
+          try {
+            const conv = message.conversation ? JSON.parse(JSON.stringify(message.conversation)) : null;
+            if (!conv) {
+              sendResponse({ success: false, error: 'Conversación inválida' });
+              return;
+            }
+            await hydrateConversationImages(conv, null);
+            sendResponse({ success: true, data: conv });
+          } catch (err) {
+            sendResponse({ success: false, error: err.message || 'Error hidratando recursos' });
           }
         })();
         return true;

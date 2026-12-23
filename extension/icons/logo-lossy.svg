@@ -1,6 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <path d="M 132,124 A 56,56 0 0,1 244,124 L 244,322 L 160,384 L 132,322 Z" fill="#a8dfcb"/>
-  <path d="M 160,384 L 244,322 L 354,322 A 48,48 0 0,1 354,418 L 188,418 A 56,56 0 0,1 132,362 L 132,322 Z" fill="#a8dfcb"/>
-  <path d="M 160,384 L 244,322 Q 212,354 160,384 Z" fill="#111719" fill-opacity="0.34"/>
-  <path d="M 132,322 L 160,384 L 188,418 L 132,362 Z" fill="#c3ebdc"/>
+  <defs>
+    <linearGradient id="crystalBody" x1="132" y1="68" x2="392" y2="418" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#E4E6EA"/>
+      <stop offset="100%" stop-color="#A9AEB9"/>
+    </linearGradient>
+    <linearGradient id="crystalFacet" x1="132" y1="322" x2="188" y2="418" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#C9CDD5"/>
+    </linearGradient>
+  </defs>
+  <path d="M 132,124 A 56,56 0 0,1 244,124 L 244,322 L 160,384 L 132,322 Z" fill="url(#crystalBody)"/>
+  <path d="M 160,384 L 244,322 L 354,322 A 48,48 0 0,1 354,418 L 188,418 A 56,56 0 0,1 132,362 L 132,322 Z" fill="url(#crystalBody)"/>
+  <path d="M 160,384 L 244,322 Q 212,354 160,384 Z" fill="#050506" fill-opacity="0.45"/>
+  <path d="M 132,322 L 160,384 L 188,418 L 132,362 Z" fill="url(#crystalFacet)"/>
 </svg>

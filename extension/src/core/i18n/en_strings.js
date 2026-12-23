@@ -13,8 +13,14 @@
     'Tu contexto, siempre contigo': 'Your context, always with you',
     'Detectando pestaña activa...': 'Detecting the active tab...',
     'Buscando conversación en ChatGPT': 'Looking for a conversation in ChatGPT',
+    'Buscando conversación activa': 'Looking for an active conversation',
+    'Seleccionar mensajes en el chat': 'Select messages in chat',
+    'Marca turnos directo en ChatGPT o Gemini': 'Pick turns directly in ChatGPT or Gemini',
+    'Marca turnos directo en ChatGPT, Gemini o Claude': 'Pick turns directly in ChatGPT, Gemini, or Claude',
+    'Archivo navegable': 'Browsable archive',
     'Reintentar': 'Retry',
     'CONVERSACIÓN ACTUAL': 'CURRENT CONVERSATION',
+    'CONVERSACIÓN': 'CONVERSATION',
     'Conversación': 'Conversation',
     '0 turnos': '0 turns',
     'CONTEXTO': 'CONTEXT',
@@ -355,7 +361,7 @@
 
   const PATTERNS = [
     [/^Exportación rápida (.+)$/, 'Quick $1 export'],
-    [/^Exportar (MD|PDF|DOCX|TXT|JSON|PNG)$/, 'Export $1'],
+    [/^Exportar (MD|PDF|DOCX|HTML|TXT|JSON|PNG)$/, 'Export $1'],
     [/^Texto \+ (\d+) img$/, 'Text + $1 img'],
     [/^(\d+) conversaciones guardadas ·$/, '$1 saved conversations ·'],
     [/^(\d+) mensajes capturados$/, '$1 messages captured'],

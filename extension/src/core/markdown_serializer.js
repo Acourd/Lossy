@@ -78,7 +78,7 @@
     const header = [
       `# ${title}`,
       '',
-      `> **Exportador**: Liner Context Portability Layer (100% Local-First)`,
+      `> **Exportador**: Lossy Context Portability Layer (100% Local-First)`,
       `> **Plataforma Original**: ${platformHeader}`,
       integrityText,
       `> **Fecha**: ${new Date(exportedAt).toLocaleString()}`,

@@ -110,6 +110,38 @@
     if (lines.length <= 1) return lines[0] || '';
     return lines[0] + '\n' + lines.slice(1).map(l => (l.trim() ? pad + l : '')).join('\n');
   }
+  function extractPreBlock(preNode) {
+    const code = preNode.querySelector ? preNode.querySelector('code') : null;
+    let lang = (code?.className?.match(/language-([\w+-]+)/)?.[1]) || preNode.getAttribute?.('data-language') || '';
+    if (!lang && preNode.querySelector) {
+      const header = preNode.querySelector('span, div');
+      const hdrText = (header && !header.closest?.('button, [role="button"], .cm-content') && !header.querySelector?.('.cm-content, code'))
+        ? (header.textContent || '').trim()
+        : '';
+      if (hdrText && hdrText.length <= 24 && !/^(?:copiar|copy|editar|edit)\b/i.test(hdrText) && /^[a-z0-9_+-]+$/i.test(hdrText)) {
+        lang = hdrText.toLowerCase();
+      }
+    }
+    const cm = preNode.querySelector ? preNode.querySelector('.cm-content') : null;
+    let rawCode = '';
+    if (cm && cm.querySelectorAll) {
+      const lines = Array.from(cm.querySelectorAll('.cm-line'));
+      rawCode = lines.length ? lines.map(l => l.textContent || '').join('\n') : (cm.textContent || '');
+    } else if (code) {
+      rawCode = code.textContent || '';
+    } else if (preNode.cloneNode) {
+      const clone = preNode.cloneNode(true);
+      if (clone.querySelectorAll) {
+        clone.querySelectorAll('button, [role="button"], svg, [data-testid*="copy"], .sticky').forEach(el => el.remove());
+      }
+      rawCode = clone.textContent || '';
+    } else {
+      rawCode = preNode.textContent || '';
+    }
+    rawCode = rawCode.replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
+    const fence = buildSafeCodeFence(rawCode);
+    return '\n\n' + fence + lang + '\n' + rawCode + '\n' + fence + '\n\n';
+  }
   function messageDomText(node, listDepthOrIndent = '') {
     if (!node) return '';
     if (node.nodeType === 3) return node.textContent || '';
@@ -121,13 +153,7 @@
     if (tag === 'br') return '\n';
     if (tag === 'hr') return '\n\n---\n\n';
     if (tag === 'table') return serializeTableDom(node);
-    if (tag === 'pre') {
-      const code=node.querySelector('code');
-      const lang=code?.className?.match(/language-([\w+-]+)/)?.[1] || '';
-      const rawCode = (code?.textContent || node.textContent || '').replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
-      const fence = buildSafeCodeFence(rawCode);
-      return '\n\n' + fence + lang + '\n' + rawCode + '\n' + fence + '\n\n';
-    }
+    if (tag === 'pre') return extractPreBlock(node);
     if (tag === 'ol' || tag === 'ul') {
       let itemNum = tag === 'ol' ? (parseInt(node.getAttribute?.('start') || '1', 10) || 1) : 1;
       const items = joinMarkdownParts(Array.from(node.childNodes || []).map(child => {
@@ -161,10 +187,13 @@
   function isContentImage(img) {
     const src = img.currentSrc || img.getAttribute?.('src') || img.src || '';
     if (!src || /avatar|favicon|\/icons?\/|data:image\/svg/i.test(src)) return false;
-    if (img.closest?.('button, [role="button"], [role="toolbar"], [data-testid="tool-header"], [data-testid="plugin-header"], [data-testid="app-header"], [data-testid="connector-header"]')) return false;
-    const w = Number(img.getAttribute?.('width')) || img.naturalWidth || 0;
-    const h = Number(img.getAttribute?.('height')) || img.naturalHeight || 0;
-    return !((w > 0 && w <= 32) || (h > 0 && h <= 32));
+    if (img.closest?.('[role="toolbar"], [data-testid="tool-header"], [data-testid="plugin-header"], [data-testid="app-header"], [data-testid="connector-header"], nav, header, footer')) return false;
+    const rect = typeof img.getBoundingClientRect === 'function' ? img.getBoundingClientRect() : null;
+    const w = Number(img.getAttribute?.('width')) || img.naturalWidth || (rect ? rect.width : 0) || 0;
+    const h = Number(img.getAttribute?.('height')) || img.naturalHeight || (rect ? rect.height : 0) || 0;
+    if ((w > 0 && w <= 32) || (h > 0 && h <= 32)) return false;
+    if (img.closest?.('button, [role="button"]') && !(w >= 80 && h >= 48)) return false;
+    return true;
   }
 
   function waitMs(ms) {
@@ -615,6 +644,36 @@
       return attachments;
     };
 
+    const extractLiveCanvasAttachments = (liveNode, msgIdSeed) => {
+      const canvasAttachments = [];
+      if (!liveNode || typeof liveNode.querySelectorAll !== 'function') return canvasAttachments;
+      liveNode.querySelectorAll('canvas').forEach((canvas, cIdx) => {
+        try {
+          const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+          const w = Number(canvas.getAttribute?.('width')) || canvas.width || (rect ? rect.width : 0) || 0;
+          const h = Number(canvas.getAttribute?.('height')) || canvas.height || (rect ? rect.height : 0) || 0;
+          if (w < 80 || h < 60 || typeof canvas.toDataURL !== 'function') return;
+          const dataUri = canvas.toDataURL('image/png');
+          if (!dataUri || dataUri === 'data:,') return;
+          const attId = `dom_att_canvas_${stableHash(`${msgIdSeed || ''}|canvas|${cIdx}|${w}x${h}`)}`;
+          canvasAttachments.push({
+            id: attId,
+            assetId: attId,
+            name: `chatgpt_chart_${cIdx + 1}.png`,
+            filename: `chatgpt_chart_${cIdx + 1}.png`,
+            mimeType: 'image/png',
+            kind: 'image',
+            sourceType: 'dom-canvas',
+            sourceURL: null,
+            url: null,
+            dataURI: dataUri,
+            availability: 'embedded'
+          });
+        } catch (_) {}
+      });
+      return canvasAttachments;
+    };
+
     // Enfoque 1 (Prioridad estructural): data-message-author-role
     const messageNodes = root.querySelectorAll('[data-message-author-role]');
     if (messageNodes && messageNodes.length > 0) {
@@ -624,9 +683,13 @@
         const msgId = node.getAttribute('data-message-id') || undefined;
         const textContainer = node.querySelector('.markdown') || node.querySelector('.whitespace-pre-wrap') || node;
 
-        // Extract images from the FULL turn node so sibling <img> elements outside .markdown are never lost
-        const fullTurnClone = cleanMessageDom(node.cloneNode(true));
-        const attachments = extractTurnAttachments(fullTurnClone, msgId);
+        // Extract images from the FULL uncleaned turn node so <img> inside <button> / [role="button"] (galleries, cards, thumbnails) are never stripped by cleanMessageDom
+        const liveCanvases = extractLiveCanvasAttachments(node, msgId);
+        const rawTurnClone = node.cloneNode(true);
+        if (rawTurnClone.querySelectorAll) {
+          rawTurnClone.querySelectorAll('[data-lossy-ui="true"], .lossy-action-wrapper, .lossy-message-action-btn, .lossy-popover-menu, .lossy-toast-notice').forEach(el => el.remove());
+        }
+        const attachments = [...extractTurnAttachments(rawTurnClone, msgId), ...liveCanvases];
 
         const clone = cleanMessageDom((textContainer || node).cloneNode(true));
         if (clone.querySelectorAll) {
@@ -649,6 +712,9 @@
           }
         });
 
+        if (clone && typeof clone.querySelectorAll === 'function') {
+          clone.querySelectorAll('[data-lossy-ui="true"]').forEach(n => n.remove());
+        }
         let text = cleanText(messageDomText(clone));
         text = text.replace(/File\s+([a-zA-Z0-9_\-]{8,})/g, '[Archivo adjunto: $1]');
 
@@ -712,9 +778,17 @@
             }
           });
 
-          const attachments = extractTurnAttachments(clone, msgId);
+          const rawContainerClone = container.cloneNode(true);
+          if (rawContainerClone.querySelectorAll) {
+            rawContainerClone.querySelectorAll('.lossy-action-wrapper, .lossy-message-action-btn, .lossy-popover-menu, .lossy-toast-notice, [data-lossy-ui="true"]').forEach(el => el.remove && el.remove());
+          }
+          const liveCanvases = extractLiveCanvasAttachments(container, msgId);
+          const attachments = [...extractTurnAttachments(rawContainerClone, msgId), ...liveCanvases];
 
-          let text = cleanText(messageDomText(clone));
+          if (clone && typeof clone.querySelectorAll === 'function') {
+          clone.querySelectorAll('[data-lossy-ui="true"]').forEach(n => n.remove());
+        }
+        let text = cleanText(messageDomText(clone));
           text = text.replace(/File\s+([a-zA-Z0-9_\-]{8,})/g, '[Archivo adjunto: $1]');
 
           if (text.length > 0 || attachments.length > 0) {
@@ -740,7 +814,12 @@
           clone.querySelectorAll('.lossy-action-wrapper, .lossy-message-action-btn, .lossy-popover-menu, .lossy-toast-notice').forEach(el => el.remove && el.remove());
         }
         const msgId = art.getAttribute?.('data-message-id') || undefined;
-        const attachments = extractTurnAttachments(clone, msgId);
+        const rawArtClone = typeof art.cloneNode === 'function' ? art.cloneNode(true) : art;
+        if (rawArtClone.querySelectorAll) {
+          rawArtClone.querySelectorAll('.lossy-action-wrapper, .lossy-message-action-btn, .lossy-popover-menu, .lossy-toast-notice, [data-lossy-ui="true"]').forEach(el => el.remove && el.remove());
+        }
+        const liveCanvases = extractLiveCanvasAttachments(art, msgId);
+        const attachments = [...extractTurnAttachments(rawArtClone, msgId), ...liveCanvases];
         const explicitRole = (art.getAttribute?.('data-message-author-role') || clone.querySelector?.('[data-message-author-role]')?.getAttribute?.('data-message-author-role') || '').toLowerCase();
         const isAssistant = clone.querySelector ? clone.querySelector('.markdown') !== null : false;
         const role = ['user', 'assistant', 'system', 'tool'].includes(explicitRole) ? explicitRole : (isAssistant ? 'assistant' : 'user');

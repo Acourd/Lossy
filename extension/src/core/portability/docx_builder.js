@@ -36,17 +36,22 @@
 
   function dataUriToUint8Array(dataUri) {
     if (!dataUri || !dataUri.includes(',')) return new Uint8Array(0);
-    const base64 = dataUri.split(',')[1];
+    const base64 = String(dataUri.split(',')[1] || '').replace(/\s+/g, '');
+    if (!base64) return new Uint8Array(0);
     if (typeof Buffer !== 'undefined') {
       return new Uint8Array(Buffer.from(base64, 'base64'));
     }
-    const binaryStr = atob(base64);
-    const len = binaryStr.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = binaryStr.charCodeAt(i);
+    try {
+      const binaryStr = atob(base64);
+      const len = binaryStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      return bytes;
+    } catch (_) {
+      return new Uint8Array(0);
     }
-    return bytes;
   }
 
   function escapeXml(str) {
@@ -193,7 +198,7 @@
       '    <w:rPr>\n' +
       '      <w:b/>\n' +
       '      <w:sz w:val="40"/>\n' + // 20pt
-      '      <w:color w:val="111827"/>\n' +
+      '      <w:color w:val="111214"/>\n' +
       '    </w:rPr>\n' +
       '    <w:pPr>\n' +
       '      <w:spacing w:before="120" w:after="180"/>\n' +
@@ -204,7 +209,7 @@
       '    <w:rPr>\n' +
       '      <w:b/>\n' +
       '      <w:sz w:val="24"/>\n' + // 12pt
-      '      <w:color w:val="1D4ED8"/>\n' + // Azul
+      '      <w:color w:val="4D5058"/>\n' + // Grafito neutro usuario
       '    </w:rPr>\n' +
       '    <w:pPr>\n' +
       '      <w:spacing w:before="240" w:after="80"/>\n' +
@@ -215,7 +220,7 @@
       '    <w:rPr>\n' +
       '      <w:b/>\n' +
       '      <w:sz w:val="24"/>\n' + // 12pt
-      '      <w:color w:val="059669"/>\n' + // Verde esmeralda
+      '      <w:color w:val="111214"/>\n' + // Obsidiana neutro asistente
       '    </w:rPr>\n' +
       '    <w:pPr>\n' +
       '      <w:spacing w:before="240" w:after="80"/>\n' +
@@ -348,7 +353,9 @@
 
       const pushCodeBlock = (cb) => {
         const safeLang = typeof cb?.language === 'string' ? cb.language.trim() : '';
-        const lang = safeLang ? ` [${safeLang.toUpperCase()}]` : '';
+        const isTextCard = ['text', 'txt', 'plaintext', 'plain', 'markdown', 'md', 'prompt', 'copy'].includes(safeLang.toLowerCase());
+        const lang = safeLang && !isTextCard ? ` [${safeLang.toUpperCase()}]` : '';
+        const blockTitle = isTextCard ? 'TEXTO COPIABLE' : ('CÓDIGO' + lang);
         const codeText = typeof cb?.code === 'string' ? cb.code : '';
         const lines = codeText.split('\n');
         bodyParagraphs.push(
@@ -359,7 +366,7 @@
           '    </w:pPr>\n' +
           '    <w:r>\n' +
           '      <w:rPr><w:b/><w:sz w:val="16"/><w:color w:val="4B5563"/></w:rPr>\n' +
-          `      <w:t>${escapeXml('CÓDIGO' + lang)}</w:t>\n` +
+          `      <w:t>${escapeXml(blockTitle)}</w:t>\n` +
           '    </w:r>\n' +
           '  </w:p>'
         );
@@ -469,20 +476,42 @@
           rawBinary = dataUriToUint8Array(img.dataURI);
         }
 
-        const isBinaryAvailable = rawBinary && (rawBinary instanceof Uint8Array || (typeof Buffer !== 'undefined' && Buffer.isBuffer(rawBinary)) || rawBinary.length > 0);
+        const isBinaryAvailable = Boolean(rawBinary && rawBinary.length > 0 && (rawBinary instanceof Uint8Array || (typeof Buffer !== 'undefined' && Buffer.isBuffer(rawBinary)) || Array.isArray(rawBinary)));
+        const detectDocxImageExt = (b) => {
+          if (!b || b.length < 3) return null;
+          if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47 && b[4] === 0x0D && b[5] === 0x0A && b[6] === 0x1A && b[7] === 0x0A) return 'png';
+          if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'jpeg';
+          if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61) return 'gif';
+          if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'webp';
+          if (b.length >= 16 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+            const boxSize = ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+            const boxEnd = boxSize === 0 ? b.length : boxSize;
+            if (boxEnd >= 16 && boxEnd <= b.length && ((boxEnd - 16) % 4) === 0) {
+              const four = (o) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+              if (four(8) === 'avif' || four(8) === 'avis') return 'avif-unsupported';
+              for (let o = 16; o + 4 <= boxEnd; o += 4) {
+                if (four(o) === 'avif' || four(o) === 'avis') return 'avif-unsupported';
+              }
+            }
+          }
+          return null;
+        };
+        const imgBytesCandidate = isBinaryAvailable ? (rawBinary instanceof Uint8Array ? rawBinary : new Uint8Array(rawBinary)) : null;
+        const magicExt = imgBytesCandidate ? detectDocxImageExt(imgBytesCandidate) : null;
+        const isAvifUnsupported = magicExt === 'avif-unsupported' || String(img.mimeType || '').toLowerCase().includes('avif') || /\.avif$/i.test(String(img.filename || ''));
 
-        if (isBinaryAvailable) {
+        if (isBinaryAvailable && !isAvifUnsupported) {
           imageCounter++;
           const mime = String(img.mimeType || '').toLowerCase();
           const ALLOWED_EXTS = { 'image/jpeg': 'jpeg', 'image/jpg': 'jpeg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' };
           const extFromMime = ALLOWED_EXTS[mime.split(';')[0].trim()];
           const rawExt = (img.filename && img.filename.includes('.')) ? img.filename.split('.').pop().toLowerCase() : '';
           const safeFileExt = rawExt === 'jpg' ? 'jpeg' : (['png', 'jpeg', 'gif', 'webp'].includes(rawExt) ? rawExt : null);
-          const ext = extFromMime || safeFileExt || 'png';
+          const ext = magicExt || extFromMime || safeFileExt || 'png';
           const docxFilename = `image${imageCounter}.${ext}`;
           const rId = `rIdImg${imageCounter}`;
 
-          const imgBytes = rawBinary instanceof Uint8Array ? rawBinary : new Uint8Array(rawBinary);
+          const imgBytes = imgBytesCandidate;
           docContext.images.push({
             rId,
             filename: docxFilename,
@@ -531,6 +560,9 @@
         } else {
           // Fallback honesto: Callout accesible sin IDs crudos
           const fallbackName = img.filename || img.name || 'imagen';
+          const fallbackNote = isAvifUnsupported
+            ? `[Imagen en formato AVIF no compatible con DOCX: ${escapeXml(fallbackName)} · Origen: ${escapeXml(platform)}]`
+            : `[Recurso visual no disponible en la exportación: ${escapeXml(fallbackName)} · Origen: ${escapeXml(platform)}]`;
           bodyParagraphs.push(
             '  <w:p>\n' +
             '    <w:pPr>\n' +
@@ -545,7 +577,7 @@
             '    </w:pPr>\n' +
             '    <w:r>\n' +
             '      <w:rPr><w:i/><w:color w:val="4B5563"/><w:sz w:val="18"/></w:rPr>\n' +
-            `      <w:t xml:space="preserve">[Recurso visual no disponible en la exportación: ${escapeXml(fallbackName)} · Origen: ChatGPT]</w:t>\n` +
+            `      <w:t xml:space="preserve">${fallbackNote}</w:t>\n` +
             '    </w:r>\n' +
             '  </w:p>'
           );

@@ -43,7 +43,9 @@
         "src/core/i18n/translator.js",
         "src/platforms/chatgpt/chatgpt_assets.js",
         "src/platforms/chatgpt/structured/chatgpt_structured_acquisition.js",
-        "src/content/content_script.js"
+        "src/content/content_script.js",
+        "src/platforms/multi_platform_adapter.js",
+        "src/content/inpage_selector.js"
       ],
       "run_at": "document_idle"
     },
@@ -54,7 +56,8 @@
       ],
       "js": [
         "src/platforms/multi_platform_adapter.js",
-        "src/content/multi_platform_content.js"
+        "src/content/multi_platform_content.js",
+        "src/content/inpage_selector.js"
       ],
       "run_at": "document_idle"
     }
@@ -71,6 +74,10 @@
     "https://claude.ai/*",
     "https://gemini.google.com/*",
     "https://*.googleusercontent.com/*",
+    "https://*.gstatic.com/*",
+    "https://lh3.google.com/*",
+    "https://*.usercontent.google.com/*",
+    "https://*.anthropic.com/*",
     "https://*.oaiusercontent.com/*"
   ],
   "web_accessible_resources": [

@@ -22,22 +22,22 @@
       </div>
 
       <nav class="sidebar-nav">
-        <button id="nav-library" aria-label="Biblioteca" title="Biblioteca" class="nav-item active" type="button" data-view="library">
+        <button id="nav-library" title="Biblioteca" class="nav-item active" type="button" data-view="library">
           <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 4h12v12H4z"/>
             <path d="M4 8h12"/>
             <path d="M8 8v8"/>
           </svg>
           <span class="nav-label">Biblioteca</span>
-          <span id="nav-library-count" class="nav-badge">0</span>
+          <span id="nav-library-count" class="nav-badge" aria-hidden="true">0</span>
         </button>
 
-        <button id="nav-collections" aria-label="Proyectos" title="Proyectos" class="nav-item" type="button" data-view="collections">
+        <button id="nav-collections" title="Proyectos" class="nav-item" type="button" data-view="collections">
           <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5z"/>
           </svg>
           <span class="nav-label">Proyectos</span>
-          <span id="nav-collections-count" class="nav-badge">0</span>
+          <span id="nav-collections-count" class="nav-badge" aria-hidden="true">0</span>
         </button>
 
         <!-- Árbol Jerárquico de Proyectos en Sidebar (Drop Targets) -->
@@ -56,7 +56,7 @@
           </div>
         </div>
 
-        <button id="nav-transfers" aria-label="Transferencias" title="Transferencias" class="nav-item" type="button" data-view="transfers">
+        <button id="nav-transfers" title="Transferencias" class="nav-item" type="button" data-view="transfers">
           <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="5" cy="15" r="2"/>
             <circle cx="15" cy="5" r="2"/>
@@ -65,7 +65,7 @@
             <path d="M5 13V8a3 3 0 0 1 3-3h5"/>
           </svg>
           <span class="nav-label">Transferencias</span>
-          <span id="nav-transfers-count" class="nav-badge">0</span>
+          <span id="nav-transfers-count" class="nav-badge" aria-hidden="true">0</span>
         </button>
 
         <button id="nav-diagnostics" aria-label="Diagnósticos" title="Diagnósticos" class="nav-item" type="button" data-view="diagnostics">
@@ -203,7 +203,7 @@
           </div>
         </div>
 
-        <div class="table-container">
+        <div class="table-container" tabindex="0">
           <table class="data-table" aria-label="Tabla de conversaciones">
             <thead>
               <tr>
@@ -281,7 +281,7 @@
               <input type="search" id="collection-search-input" class="search-input" placeholder="Buscar en este proyecto..." aria-label="Buscar en este proyecto">
             </div>
           </div>
-          <div class="table-container" style="margin-top: 14px;">
+          <div class="table-container" tabindex="0" style="margin-top: 14px;">
             <table class="data-table" aria-label="Conversaciones en el proyecto">
               <thead>
                 <tr>

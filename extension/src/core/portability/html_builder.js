@@ -180,8 +180,10 @@
             const closeM = lastLine.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
             const hasClose = Boolean(closeM && closeM[1][0] === fChar && closeM[1].length >= fLen);
             const body = cLines.slice(1, hasClose ? -1 : undefined).join('\n');
+            const isTextCard = ['text', 'txt', 'plaintext', 'plain', 'markdown', 'md', 'prompt', 'copy'].includes(fenceLang.toLowerCase());
+            const headLabel = isTextCard ? 'Texto copiable' : (fenceLang || 'código');
             codeSlots.push(
-              `<div class="l-code-wrap"><div class="l-code-head"><span>${escapeHtml(fenceLang)}</span></div>` +
+              `<div class="l-code-wrap${isTextCard ? ' is-text-card' : ''}"><div class="l-code-head"><span>${escapeHtml(headLabel)}</span><button type="button" class="l-copy-btn">Copiar</button></div>` +
               `<pre><code>${escapeHtml(body)}</code></pre></div>`
             );
           } else {
@@ -472,7 +474,9 @@
           bodyHtml += extraBlocks.map(cb => {
             const lang = String(cb?.language || '').trim() || 'text';
             const codeStr = typeof cb?.code === 'string' ? cb.code : '';
-            return `<div class="l-code-wrap"><div class="l-code-head"><span>${escapeHtml(lang)}</span></div><pre><code>${escapeHtml(codeStr)}</code></pre></div>`;
+            const isTextCard = ['text', 'txt', 'plaintext', 'plain', 'markdown', 'md', 'prompt', 'copy'].includes(lang.toLowerCase());
+            const headLabel = isTextCard ? 'Texto copiable' : (lang || 'código');
+            return `<div class="l-code-wrap${isTextCard ? ' is-text-card' : ''}"><div class="l-code-head"><span>${escapeHtml(headLabel)}</span><button type="button" class="l-copy-btn">Copiar</button></div><pre><code>${escapeHtml(codeStr)}</code></pre></div>`;
           }).join('');
         }
       }
@@ -512,11 +516,12 @@
 
     const widgetCss = widgets?.WIDGET_PRINT_CSS || '';
     const css = [
-      ':root{color-scheme:dark;--bg:#111719;--surface:#1a2427;--card:#202d31;--border:#2d3f45;--text:#f0f4f1;--sec:#b5c6c8;--muted:#8ea5a9;--accent:#a8dfcb;--accent-soft:#213630}',
-      'body.light{color-scheme:light;--bg:#f3f3ee;--surface:#ffffff;--card:#f6f9f7;--border:#d4e0d8;--text:#1c3029;--sec:#4e665c;--muted:#61776e;--accent:#245f49;--accent-soft:#e1f0e7}',
-      '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14.5px/1.7 "Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}',
+      ':root{color-scheme:dark;--bg:#030304;--surface:rgba(15,16,19,0.88);--card:rgba(255,255,255,0.045);--border:rgba(255,255,255,0.12);--text:#f4f5f7;--sec:#b3b6bf;--muted:#8c909b;--accent:#f4f5f7;--accent-soft:rgba(255,255,255,0.10)}',
+      'body.light{color-scheme:light;--bg:#f3f4f6;--surface:#ffffff;--card:#f7f8fa;--border:#dcdfe6;--text:#111214;--sec:#4d5058;--muted:#686c76;--accent:#111214;--accent-soft:#eceef2}',
+      '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14.5px/1.7 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}',
+      'body:not(.light){background-image:radial-gradient(680px 420px at 18% 0%,rgba(255,255,255,0.05),transparent 70%),radial-gradient(560px 380px at 84% 8%,rgba(255,255,255,0.035),transparent 70%)}',
       '.l-shell{max-width:900px;margin:0 auto;padding:28px 20px 64px}',
-      '.l-top{position:sticky;top:12px;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);margin-bottom:24px}',
+      '.l-top{position:sticky;top:12px;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 rgba(255,255,255,0.12);margin-bottom:24px}',
       '.l-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}.l-dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}',
       '.l-tools{display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end;min-width:220px}',
       '.l-search{flex:1;max-width:260px;padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:12.5px}',
@@ -536,10 +541,16 @@
       '.l-turn-body{padding:18px 22px;overflow-wrap:anywhere}',
       '.l-turn-body p{margin:0 0 12px}.l-turn-body p:last-child{margin-bottom:0}',
       '.l-turn-body a{color:var(--accent)}',
-      '.l-turn-body ul{padding-left:20px;margin:8px 0 12px}.l-turn-body li{margin-bottom:5px}',
+      '.l-turn-body ul,.l-turn-body ol{padding-left:22px;margin:8px 0 12px}.l-turn-body li{margin-bottom:5px}',
+      '.l-turn-body hr{border:0;border-top:1px solid var(--border);margin:18px 0}',
+      '.l-turn-body h2,.l-turn-body h3,.l-turn-body h4{margin:16px 0 8px;line-height:1.3;letter-spacing:-0.25px}',
+      '.l-turn-body :not(pre)>code{padding:1.5px 5px;border-radius:5px;border:1px solid var(--border);background:var(--card);font:.88em ui-monospace,Consolas,monospace}',
       '.l-turn-body blockquote{margin:10px 0;padding:8px 14px;border-left:3px solid var(--accent);color:var(--sec);background:var(--card);border-radius:0 8px 8px 0}',
       '.l-code-wrap{margin:12px 0;border:1px solid var(--border);border-radius:11px;overflow:hidden;background:var(--bg)}',
-      '.l-code-head{padding:5px 12px;font:600 11px ui-monospace,Consolas,monospace;color:var(--muted);border-bottom:1px solid var(--border)}',
+      '.l-code-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 12px;font:600 11px ui-monospace,Consolas,monospace;color:var(--muted);border-bottom:1px solid var(--border);background:var(--card)}',
+      '.l-copy-btn{padding:3px 9px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--sec);font:600 10.5px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;cursor:pointer;transition:border-color 140ms ease,color 140ms ease,background 140ms ease}',
+      '.l-copy-btn:hover{border-color:var(--accent);color:var(--text);background:var(--accent-soft)}',
+      '.l-missing-img{margin:10px 0;padding:10px 12px;border:1px dashed var(--border);border-radius:10px;background:var(--card);color:var(--muted);font-size:12px}',
       '.l-code-wrap pre{margin:0;padding:12px 14px;overflow-x:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}',
       '.l-table-wrap{overflow-x:auto;margin:12px 0}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid var(--border);padding:8px 10px;text-align:left}th{background:var(--card)}',
       '.l-fig{margin:12px 0}.l-fig img{max-width:100%;border-radius:10px;display:block}.l-fig figcaption{font-size:11px;color:var(--muted);margin-top:4px}',
@@ -552,7 +563,7 @@
       'body:not(.light) .lossy-widget-pct{color:var(--accent)}'
     ].join('\n');
 
-    const script = `(function(){const s=document.getElementById('l-search'),b=document.getElementById('l-theme'),turns=[...document.querySelectorAll('.l-turn')];b.onclick=()=>{document.body.classList.toggle('light');};s.oninput=()=>{const q=s.value.trim().toLowerCase();turns.forEach(t=>{t.classList.toggle('is-hidden',Boolean(q)&&!t.textContent.toLowerCase().includes(q));});};})();`;
+    const script = `(function(){const s=document.getElementById('l-search'),b=document.getElementById('l-theme'),turns=[...document.querySelectorAll('.l-turn')];const syncBtn=()=>{b.textContent=document.body.classList.contains('light')?'Modo oscuro':'Modo claro';};syncBtn();b.onclick=()=>{document.body.classList.toggle('light');syncBtn();};s.oninput=()=>{const q=s.value.trim().toLowerCase();turns.forEach(t=>{t.classList.toggle('is-hidden',Boolean(q)&&!t.textContent.toLowerCase().includes(q));});};document.addEventListener('click',e=>{const btn=e.target&&e.target.closest?e.target.closest('.l-copy-btn'):null;if(!btn)return;const code=btn.closest('.l-code-wrap')?.querySelector('pre code, pre');if(!code||!navigator.clipboard)return;navigator.clipboard.writeText(code.textContent||'').then(()=>{btn.textContent='Copiado';setTimeout(()=>{btn.textContent='Copiar';},1500);}).catch(()=>{});});})();`;
 
     return `<!doctype html>
 <html lang="es">
@@ -578,6 +589,7 @@
       <span>${escapeHtml(platform)}${model ? ' · ' + escapeHtml(model) : ''}</span>
       <span>${messages.length} mensajes</span>
       <span>${escapeHtml(dateStr)}</span>
+      ${entity.integrity?.status === 'partial' ? '<span>Captura parcial (solo mensajes disponibles)</span>' : (entity.integrity?.status === 'degraded' ? '<span>Captura degradada</span>' : (entity.integrity?.status === 'failed' ? '<span>Captura fallida</span>' : ''))}
       ${/^https?:\/\//i.test(sourceUrl) ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Abrir origen</a>` : ''}
     </div>
   </header>
