@@ -589,6 +589,7 @@
       <span>${escapeHtml(platform)}${model ? ' · ' + escapeHtml(model) : ''}</span>
       <span>${messages.length} mensajes</span>
       <span>${escapeHtml(dateStr)}</span>
+      ${entity.integrity?.status === 'partial' ? '<span>Captura parcial (solo mensajes disponibles)</span>' : (entity.integrity?.status === 'degraded' ? '<span>Captura degradada</span>' : (entity.integrity?.status === 'failed' ? '<span>Captura fallida</span>' : ''))}
       ${/^https?:\/\//i.test(sourceUrl) ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Abrir origen</a>` : ''}
     </div>
   </header>

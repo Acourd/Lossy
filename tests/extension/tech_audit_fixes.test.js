@@ -568,3 +568,165 @@ test('inpage_selector preserves selection when an assistant fenced code block gr
   assert.ok(turns[0].text.includes('const b = 2;'));
   ctrl.stop();
 });
+
+test('multi_platform_content rejects mixed DOM with matching data-conversation-id and allows short repeated assistant replies', async () => {
+  const listeners = [];
+  let currentHref = 'https://gemini.google.com/app/convA';
+  let mainDeclaredId = 'c_convA';
+  let turns = [
+    { role: 'user', text: 'Pregunta original de A' },
+    { role: 'assistant', text: 'Respuesta detallada exclusiva de la conversación A con suficiente longitud para identificarla claramente.' }
+  ];
+  const adapter = {
+    detectPlatform: (u) => {
+      const m = String(u || '').match(/\/app\/([^/?#]+)/i);
+      return m ? { platform: 'gemini', conversationId: m[1] } : null;
+    },
+    extractClaudeDom(_doc, u) { return this.extractGeminiDom(_doc, u); },
+    extractGeminiDom(_doc, u) {
+      const m = String(u || '').match(/\/app\/([^/?#]+)/i);
+      const cid = m ? m[1] : 'tmp';
+      return {
+        canonicalId: `conv_gemini_${cid}`,
+        title: 'Test',
+        source: { platform: 'gemini', conversationId: cid, url: u },
+        messages: turns.map((t, i) => ({
+          id: `m_${i}`,
+          role: t.role,
+          isConversational: true,
+          text: t.text,
+          content: { text: t.text },
+          attachments: []
+        })),
+        attachments: []
+      };
+    }
+  };
+  const historyObj = {
+    pushState(_s, _t, nextUrl) { currentHref = nextUrl; },
+    replaceState(_s, _t, nextUrl) { currentHref = nextUrl; }
+  };
+  const sandbox = {
+    window: { location: { get href() { return currentHref; }, origin: 'https://gemini.google.com' }, addEventListener() {} },
+    history: historyObj,
+    document: {
+      querySelector(sel) {
+        if (sel.includes('main [data-conversation-id]') && mainDeclaredId) {
+          return { getAttribute: (k) => (k === 'data-conversation-id' ? mainDeclaredId : null), closest: () => null };
+        }
+        return null;
+      },
+      body: {}
+    },
+    chrome: { runtime: { id: 'test-ext', onMessage: { addListener(fn) { listeners.push(fn); } } } },
+    globalThis: null,
+    Lossy: { MultiPlatform: adapter },
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    URL
+  };
+  sandbox.globalThis = sandbox;
+  const code = fs.readFileSync(path.join(ROOT, 'extension/src/content/multi_platform_content.js'), 'utf8');
+  vm.runInNewContext(code, sandbox);
+  const callMsg = (msg) => new Promise((resolve) => { listeners[0](msg, { id: 'test-ext' }, resolve); });
+
+  // 1. Capture conversation A
+  assert.equal((await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convA' })).success, true);
+
+  // 2. Mixed DOM: SPA updated main [data-conversation-id] to c_convB AND user prompt,
+  //    but left A's substantive assistant reply mounted -> MUST reject as STALE_DOM
+  historyObj.pushState({}, '', 'https://gemini.google.com/app/convB');
+  mainDeclaredId = 'c_convB';
+  turns = [
+    { role: 'user', text: 'Pregunta completamente nueva de B' },
+    { role: 'assistant', text: 'Respuesta detallada exclusiva de la conversación A con suficiente longitud para identificarla claramente.' }
+  ];
+  const resMixed = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convB' });
+  assert.equal(resMixed.success, false, 'Mixed DOM with substantive stale assistant reply must be rejected even when data-conversation-id matches');
+  assert.match(resMixed.error, /STALE_DOM/);
+
+  // 3. Exact foreign signature even when data-conversation-id matches -> MUST reject
+  turns = [
+    { role: 'user', text: 'Pregunta original de A' },
+    { role: 'assistant', text: 'Respuesta detallada exclusiva de la conversación A con suficiente longitud para identificarla claramente.' }
+  ];
+  const resExactForeign = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convB' });
+  assert.equal(resExactForeign.success, false, 'Exact foreign signature must be rejected even when data-conversation-id matches');
+
+  // 4. Legitimate repeated short assistant reply in a distinct conversation with fresh user turn -> MUST succeed
+  historyObj.pushState({}, '', 'https://gemini.google.com/app/convC');
+  mainDeclaredId = 'c_convC';
+  turns = [
+    { role: 'user', text: 'Gracias por ayudarme' },
+    { role: 'assistant', text: '¡De nada!' }
+  ];
+  assert.equal((await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convC' })).success, true);
+
+  historyObj.pushState({}, '', 'https://gemini.google.com/app/convD');
+  mainDeclaredId = 'c_convD';
+  turns = [
+    { role: 'user', text: 'Excelente explicación sobre índices SQL' },
+    { role: 'assistant', text: '¡De nada!' }
+  ];
+  const resRepeatedShort = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convD' });
+  assert.equal(resRepeatedShort.success, true, 'Short repeated generic assistant reply with distinct fresh user turn must be allowed');
+});
+
+test('multi_platform_content fails closed when capturedUrl is missing from CAPTURE_VISIBLE_TAB response', () => {
+  const mpcSrc = fs.readFileSync(path.join(ROOT, 'extension/src/content/multi_platform_content.js'), 'utf8');
+  assert.ok(mpcSrc.includes('if (!capRes.capturedUrl || capRes.capturedUrl !== startHref)'), 'captureElementRegionDataUri must fail closed when capturedUrl is absent');
+});
+
+test('project_bundle accepts valid uppercase SHA-256 hex digests in receipt.json', async () => {
+  const zipBuilder = require(path.join(ROOT, 'extension/src/core/portability/zip_builder.js'));
+  const cryptoUtil = require(path.join(ROOT, 'extension/src/core/crypto_util.js'));
+  const projectBundle = require(path.join(ROOT, 'extension/src/core/portability/project_bundle.js'));
+  const convObj = {
+    canonicalId: 'conv_gemini_upper1',
+    title: 'Uppercase SHA Test',
+    source: { platform: 'gemini' },
+    messages: [{ id: 'm1', role: 'user', text: 'Hola' }]
+  };
+  const projObj = {
+    version: '1.1',
+    name: 'Test Project',
+    sourceIds: ['conv_gemini_upper1'],
+    sources: [{ canonicalId: 'conv_gemini_upper1', path: 'conversations/c1.json' }]
+  };
+  const enc = new TextEncoder();
+  const cBytes = enc.encode(JSON.stringify(convObj));
+  const pBytes = enc.encode(JSON.stringify(projObj));
+  const receiptBytes = enc.encode(JSON.stringify({
+    fileHashes: {
+      'conversations/c1.json': cryptoUtil.sha256(cBytes).toUpperCase(),
+      'project.json': cryptoUtil.sha256(pBytes).toUpperCase()
+    }
+  }));
+  const archive = zipBuilder.createZip({
+    'conversations/c1.json': cBytes,
+    'project.json': pBytes,
+    'portability/receipt.json': receiptBytes
+  });
+  const parsed = await projectBundle.readProjectPackage(archive);
+  assert.equal(parsed.project.name, 'Test Project');
+  assert.equal(parsed.sources.length, 1);
+});
+
+test('document.js prioritizes lossy_theme_preference, listens to OS theme changes, and chunks base64', () => {
+  const docSrc = fs.readFileSync(path.join(ROOT, 'extension/src/documents/document.js'), 'utf8');
+  assert.ok(docSrc.includes("localStorage.getItem('lossy_theme_preference')||localStorage.getItem('lossy_studio_theme')"), 'document.js must prioritize lossy_theme_preference on initial paint');
+  assert.ok(docSrc.includes("themeMedia.addEventListener('change'"), 'document.js must track live OS theme changes in system mode');
+  assert.ok(docSrc.includes('bytes.subarray(i,i+0x8000)'), 'document.js must chunk Uint8Array base64 conversion');
+});
+
+test('html_builder surfaces partial integrity notice in archive metadata', () => {
+  const htmlBuilder = require(path.join(ROOT, 'extension/src/core/portability/html_builder.js'));
+  const html = htmlBuilder.buildStandaloneHtml({
+    title: 'Partial Gemini',
+    source: { platform: 'gemini' },
+    integrity: { status: 'partial', reason: 'DOM_ONLY_UNVERIFIED_HISTORY' },
+    messages: [{ id: 'm1', role: 'user', text: 'Hola' }]
+  });
+  assert.ok(html.includes('Captura parcial (solo mensajes disponibles)'), 'Offline HTML archive must declare partial captures honestly');
+});

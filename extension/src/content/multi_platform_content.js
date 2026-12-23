@@ -171,9 +171,7 @@
   function matchesAnyForeignDom(targetConvId, sig, turns, opts = {}) {
     const ignoreUnhydratedRemote = Boolean(opts.ignoreUnhydratedRemote);
     const domCid = detectDomDeclaredConversationId();
-    if (domCid && targetConvId && domCid === targetConvId) {
-      return false;
-    }
+    const domMatchesTarget = Boolean(domCid && targetConvId && domCid === targetConvId);
     if (!turns || turns.length === 0) {
       for (const [cid, sigSet] of foreignSignaturesByConv.entries()) {
         if (targetConvId && cid === targetConvId) continue;
@@ -235,6 +233,25 @@
         if (pt.r === 'user') return false;
         return matches[i].textMatch || (!pt.b && matches[i].attMatch);
       });
+      const hasDistinctFreshAiTurn = parsedTurns.some((pt, i) =>
+        pt.r !== 'user' && ((pt.b.length > 0 && !matches[i].textMatch) || (pt.a.length > 0 && !matches[i].attMatch))
+      );
+      const hasSubstantiveStaleAi = parsedTurns.some((pt, i) => {
+        if (pt.r === 'user') return false;
+        return (matches[i].textMatch && pt.b.length >= 60) || matches[i].attMatch;
+      });
+      if (domMatchesTarget) {
+        // When the container declares the target conversation ID, still reject mixed DOM
+        // carrying a substantive foreign assistant turn or only stale assistant turns,
+        // while allowing a short generic repeated assistant reply alongside a distinct fresh user turn.
+        const hasDistinctFreshUserTurn = parsedTurns.some((pt, i) =>
+          pt.r === 'user' && ((pt.b.length > 0 && !matches[i].textMatch) || (pt.a.length > 0 && !matches[i].attMatch))
+        );
+        if (hasSubstantiveStaleAi || (hasStaleAiContent && !hasDistinctFreshAiTurn && !hasDistinctFreshUserTurn)) {
+          return true;
+        }
+        continue;
+      }
       if (hasStaleAiContent) {
         return true;
       }
@@ -604,7 +621,7 @@
         console.warn('[Lossy] CAPTURE_VISIBLE_TAB falló:', capRes?.error || 'desconocido');
         return null;
       }
-      if (capRes.capturedUrl && capRes.capturedUrl !== startHref) {
+      if (!capRes.capturedUrl || capRes.capturedUrl !== startHref) {
         return null;
       }
 

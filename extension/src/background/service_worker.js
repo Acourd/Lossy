@@ -8,7 +8,7 @@ let clipWriteQueue=Promise.resolve();
  */
 
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('[Liner Service Worker] Extensión instalada con éxito. Modo 100% Local-First.');
+  console.log('[Lossy Service Worker] Extensión instalada con éxito. Modo 100% Local-First.');
 });
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {

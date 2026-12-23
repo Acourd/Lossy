@@ -2074,24 +2074,24 @@ input[type=checkbox],input[type=radio] { accent-color:var(--accent-blue); }
 
 /* Lossy visual identity: a personal archive, with space to think. */
 :root {
-  --bg-base:#111719; --bg-sidebar:#171f22; --bg-surface:#1c272b;
-  --bg-surface-hover:#25353b; --bg-surface-active:#30433f;
+  --bg-base:#09090b; --bg-sidebar:#0d0e11; --bg-surface:#141519;
+  --bg-surface-hover:#1e1f24; --bg-surface-active:#26282e;
   --border-color:rgba(255, 255, 255, 0.14); --border-subtle:rgba(255, 255, 255, 0.08);
-  --text-primary:#f0f4f1; --text-secondary:#b8c7c9; --text-tertiary:#9db1b5;
-  --accent-blue:#a8dfcb; --accent-blue-hover:#c1ecdc; --accent-green:#f2f3f5;
-  --accent-soft:#293e37; --on-accent:#172e25;
-  --canvas-line:#203033; --card-highlight:#23382f; --hero-card:#243334;
+  --text-primary:#f4f5f7; --text-secondary:#a8acb5; --text-tertiary:#8e929c;
+  --accent-blue:#f2f3f5; --accent-blue-hover:#ffffff; --accent-green:#f2f3f5;
+  --accent-soft:rgba(255, 255, 255, 0.10); --on-accent:#0a0a0c;
+  --canvas-line:rgba(255, 255, 255, 0.07); --card-highlight:rgba(255, 255, 255, 0.06); --hero-card:rgba(20, 21, 25, 0.84);
   --shadow-sm:0 3px 14px #00000012; --shadow-md:0 18px 55px #0005;
 }
 body.theme-light {
-  --bg-base:#f3f3ee; --bg-sidebar:#fbfcf8; --bg-surface:#ffffff;
-  --bg-surface-hover:#edf3ef; --bg-surface-active:#e0eee6;
-  --border-color:#c8d6ce; --border-subtle:#dbe3dc;
-  --text-primary:#20342d; --text-secondary:#52695f; --text-tertiary:#586d63;
-  --accent-blue:#245f49; --accent-blue-hover:#194b39; --accent-green:#1c1d20;
-  --accent-soft:#e1f0e7; --on-accent:#ffffff;
-  --canvas-line:#e5e9df; --card-highlight:#edf6ef; --hero-card:#f9fcf8;
-  --shadow-sm:0 3px 14px #29463506; --shadow-md:0 18px 55px #2946351a;
+  --bg-base:#f5f5f7; --bg-sidebar:#fbfcfd; --bg-surface:#ffffff;
+  --bg-surface-hover:#eceef2; --bg-surface-active:#e2e4ea;
+  --border-color:rgba(17, 18, 20, 0.18); --border-subtle:rgba(17, 18, 20, 0.09);
+  --text-primary:#111214; --text-secondary:#4b4f58; --text-tertiary:#5a5f69;
+  --accent-blue:#1c1d20; --accent-blue-hover:#000000; --accent-green:#1c1d20;
+  --accent-soft:rgba(17, 18, 20, 0.07); --on-accent:#ffffff;
+  --canvas-line:rgba(17, 18, 20, 0.07); --card-highlight:rgba(255, 255, 255, 0.94); --hero-card:rgba(255, 255, 255, 0.94);
+  --shadow-sm:0 3px 14px rgba(17, 18, 20, 0.05); --shadow-md:0 18px 55px rgba(17, 18, 20, 0.12);
 }
 .app-sidebar { width:228px; height:calc(100dvh - 24px); margin:12px 0 12px 12px; border:1px solid var(--border-subtle); border-radius:18px; box-shadow:var(--shadow-sm); }
 .sidebar-brand { padding:23px 21px 20px; gap:12px; }
@@ -2492,9 +2492,9 @@ body.theme-light {
   --border-color: rgba(20, 21, 24, 0.20);
   --border-subtle: rgba(17, 18, 20, 0.075);
 
-  --text-primary: #110d1f;
+  --text-primary: #111214;
   --text-secondary: #4b4f58;
-  --text-tertiary: #6e6985;
+  --text-tertiary: #5a5f69;
 
   --accent-blue: #1c1d20;
   --accent-blue-hover: #000000;
