@@ -35,17 +35,17 @@ Lossy guarda tus conversaciones de **ChatGPT, Gemini y Claude** en tu navegador,
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/screenshots/popup.png" alt="Popup de Lossy en modo oscuro Crystal Obsidian" width="320"><br><sub>Modo oscuro</sub></td>
-    <td align="center" width="50%"><img src="docs/screenshots/popup-light.png" alt="Popup de Lossy en modo claro Crystal Obsidian" width="320"><br><sub>Modo claro</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/es/popup.png" alt="Popup de Lossy en modo oscuro Crystal Obsidian" width="320"><br><sub>Modo oscuro</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/es/popup-light.png" alt="Popup de Lossy en modo claro Crystal Obsidian" width="320"><br><sub>Modo claro</sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/biblioteca.png" alt="Biblioteca de Lossy en Crystal Obsidian" width="100%">
+  <img src="docs/screenshots/es/biblioteca.png" alt="Biblioteca de Lossy en Crystal Obsidian" width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/documents.png" alt="Estudio de Documentos de Lossy con vista previa y aviso de captura parcial" width="100%">
+  <img src="docs/screenshots/es/documents.png" alt="Estudio de Documentos de Lossy con vista previa y aviso de captura parcial" width="100%">
 </p>
 
 ## Tus datos se quedan contigo
@@ -66,7 +66,7 @@ Lossy guarda tus conversaciones de **ChatGPT, Gemini y Claude** en tu navegador,
 
 ## Conviene saber
 
-- Popup y Workspace están disponibles en español e inglés (cámbialo cuando quieras en Configuración). Los controles del Estudio de Documentos están actualmente en español.
+- Popup, Workspace y Estudio de Documentos están disponibles en español e inglés (cámbialo cuando quieras en Configuración).
 - Lossy es un proyecto independiente. No está afiliado a OpenAI, Google ni Anthropic.
 - La captura en vivo funciona con ChatGPT, Gemini y Claude. Si ChatGPT cambia sus páginas internas, Lossy lee el DOM en su lugar, o puedes importar tu exportación oficial de ChatGPT.
 

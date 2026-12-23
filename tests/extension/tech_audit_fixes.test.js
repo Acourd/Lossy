@@ -966,3 +966,11 @@ test('liner_db preserves partial history when new partial capture has no overlap
   const popupSrc = fs.readFileSync(path.join(ROOT, 'extension/src/popup/popup.js'), 'utf8');
   assert.ok(popupSrc.includes("if (error?.code === 'WRITE_ABORTED_BY_CLEAR_ALL'"), 'Initial save clearAll abort must mark canonicalId in deletedCanonicalIds');
 });
+
+test('light mode preserves obsidian contrast behind the crystalline white Lossy logo', () => {
+  const popupCss = fs.readFileSync(path.join(ROOT, 'extension/src/popup/popup.css'), 'utf8');
+  const wsCss = fs.readFileSync(path.join(ROOT, 'extension/src/workspace/workspace.css'), 'utf8');
+  assert.ok(popupCss.includes('body.theme-light .brand-glyph-box { background: linear-gradient(160deg, #2b2d33 0%, #0e0f12 100%)'), 'popup body.theme-light must keep obsidian badge behind white logo');
+  assert.ok(popupCss.includes('body:not(.theme-dark) .brand-glyph-box { background: linear-gradient(160deg, #2b2d33 0%, #0e0f12 100%)'), 'popup prefers-color-scheme light must keep obsidian badge behind white logo');
+  assert.ok(wsCss.includes('body.theme-light .brand-glyph-box { background: linear-gradient(160deg, #2b2d33 0%, #0e0f12 100%)'), 'workspace body.theme-light must keep obsidian badge behind white logo');
+});
