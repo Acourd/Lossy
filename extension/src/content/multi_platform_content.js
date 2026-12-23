@@ -239,7 +239,7 @@
       const isGenericShortFiller = (text) => {
         const t = String(text || '').trim();
         if (!t || t.length > 24 || /\d/.test(t)) return false;
-        return /^(?:ok(?:ay)?|listo|de nada|con gusto|claro|gracias|perfecto|entendido|yes|no|sure|done|got it|you'?re welcome|¡?de nada!?|¡?listo!?)[.!?]*$/i.test(t);
+        return /^(?:ok(?:ay)?|listo|de nada|con gusto|claro|gracias|perfecto|entendido|sure|done|got it|you'?re welcome|¡?de nada!?|¡?listo!?)[.!?]*$/i.test(t);
       };
       const hasNonGenericStaleAi = parsedTurns.some((pt, i) => {
         if (pt.r === 'user') return false;

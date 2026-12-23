@@ -812,7 +812,16 @@ function initPopup() {
               if (canonicalConv.canonicalId) deletedCanonicalIds.delete(canonicalConv.canonicalId);
               capturePersisted = true;
             }
-          } catch (error) {persistenceError=error;}
+          } catch (error) {
+            persistenceError = error;
+            if (error?.code === 'WRITE_ABORTED_BY_CLEAR_ALL' || /WRITE_ABORTED_BY_CLEAR_ALL/.test(String(error?.message || ''))) {
+              const abortedId = extractedData?.canonicalId || `conv_${extractedData?.source?.platform || 'chatgpt'}_${targetConvId || ''}`;
+              if (abortedId) {
+                extractedData.canonicalId = extractedData.canonicalId || abortedId;
+                deletedCanonicalIds.add(abortedId);
+              }
+            }
+          }
 
           if (totalMessages === 0) {
             setStatus('warning', 'Conversación vacía', 'Inicia un chat con mensajes para exportarlo');

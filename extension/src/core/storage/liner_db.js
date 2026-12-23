@@ -141,18 +141,6 @@
     const incomingMsgs = Array.isArray(incoming.messages) ? incoming.messages : [];
     const existingCount = existingMsgs.length;
     const incomingCount = incomingMsgs.length;
-    if (!incoming.forceOverwrite && existingCount > 0) {
-      if (incomingCount === 0) {
-        return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt };
-      }
-      if (isCompleteStatus(existing.integrity?.status) && isPartialStatus(incoming.integrity?.status)) {
-        const existingMethod = String(existing.source?.acquisitionMethod || existing.integrity?.acquisitionMethod || '').toLowerCase();
-        const existingVerified = existingMethod === 'structured-session' || existing.integrity?.browserVerified === true;
-        if (existingVerified || incomingCount < existingCount) {
-          return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt };
-        }
-      }
-    }
     const stableFileId = asset => {
       for (const value of [asset.fileId, asset.assetPointer, asset.id, asset.assetId]) {
         if (typeof value !== 'string') continue;
@@ -202,6 +190,37 @@
       }
       return hydrated;
     };
+    if (!incoming.forceOverwrite && existingCount > 0) {
+      if (incomingCount === 0) {
+        return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt };
+      }
+      if (isCompleteStatus(existing.integrity?.status) && isPartialStatus(incoming.integrity?.status)) {
+        const existingMethod = String(existing.source?.acquisitionMethod || existing.integrity?.acquisitionMethod || '').toLowerCase();
+        const existingVerified = existingMethod === 'structured-session' || existing.integrity?.browserVerified === true;
+        if (existingVerified || incomingCount < existingCount) {
+          // Still absorb newly recovered binaries from incoming for matching assets without dropping existing messages.
+          const incAtts = (incoming.attachments || []).filter(hasBinary);
+          const mergedAtts = incAtts.length ? hydrate(existing.attachments || [], incAtts, false) : existing.attachments;
+          const incMsgById = new Map(incomingMsgs.filter(m => m && m.id).map(m => [m.id, m]));
+          const mergedMsgs = incAtts.length || incomingMsgs.some(m => (m?.attachments || []).some(hasBinary) || (m?.content?.attachments || []).some(hasBinary))
+            ? existingMsgs.map(em => {
+                const im = em?.id ? incMsgById.get(em.id) : null;
+                if (!im) return em;
+                const imAtts = [...(im.attachments || []), ...(im.content?.attachments || [])].filter(hasBinary);
+                if (!imAtts.length) return em;
+                const nextAtts = hydrate(em.attachments || [], imAtts, false);
+                const nextContentAtts = em.content?.attachments ? hydrate(em.content.attachments, imAtts, false) : em.content?.attachments;
+                return {
+                  ...em,
+                  attachments: nextAtts,
+                  ...(em.content ? { content: { ...em.content, ...(nextContentAtts ? { attachments: nextContentAtts } : {}) } } : {})
+                };
+              })
+            : existingMsgs;
+          return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt, messages: mergedMsgs, attachments: mergedAtts };
+        }
+      }
+    }
     const mergeMonotonicCodeBlocks = (oldBlocks, newBlocks) => {
       const a = Array.isArray(oldBlocks) ? oldBlocks : [];
       const b = Array.isArray(newBlocks) ? newBlocks : [];

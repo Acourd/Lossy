@@ -690,6 +690,24 @@ test('multi_platform_content rejects mixed DOM with matching data-conversation-i
   const resShortFactual = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convF' });
   assert.equal(resShortFactual.success, false, 'Short factual foreign assistant reply must be rejected in mixed DOM even when data-conversation-id matches');
   assert.match(resShortFactual.error, /STALE_DOM/);
+
+  // 6. Substantive "Yes" / "No" from previous chat in mixed DOM -> MUST also reject
+  historyObj.pushState({}, '', 'https://gemini.google.com/app/convG');
+  mainDeclaredId = 'c_convG';
+  turns = [
+    { role: 'user', text: '¿Confirmas el borrado?' },
+    { role: 'assistant', text: 'Yes' }
+  ];
+  assert.equal((await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convG' })).success, true);
+  historyObj.pushState({}, '', 'https://gemini.google.com/app/convH');
+  mainDeclaredId = 'c_convH';
+  turns = [
+    { role: 'user', text: 'Pregunta distinta de H' },
+    { role: 'assistant', text: 'Yes' }
+  ];
+  const resYesStale = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convH' });
+  assert.equal(resYesStale.success, false, 'Yes/No foreign assistant replies must be rejected in mixed DOM');
+  assert.match(resYesStale.error, /STALE_DOM/);
 });
 
 test('multi_platform_content fails closed when capturedUrl is missing from CAPTURE_VISIBLE_TAB response', () => {
@@ -865,4 +883,37 @@ test('liner_db preserves partial history when new partial capture has no overlap
     /RECORD_DELETED/
   );
   assert.equal(await db.getConversation('conv_gemini_disjoint'), null, 'Deleted conversation must remain deleted');
+
+  // Shorter partial capture with newly recovered binary for a shared asset MUST hydrate existing complete record
+  const recoveredUri = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  await db.saveConversation({
+    canonicalId: 'conv_chatgpt_hydr1',
+    title: 'Hydrate Guard',
+    source: { platform: 'chatgpt', conversationId: 'hydr1', acquisitionMethod: 'structured-session' },
+    integrity: { status: 'captured', acquisitionMethod: 'structured-session', browserVerified: true },
+    attachments: [{ id: 'att_1', fileId: 'file_abc123', filename: 'chart.png', mimeType: 'image/png', availability: 'referenced' }],
+    messages: [
+      { id: 'm1', role: 'user', text: 'Uno' },
+      { id: 'm2', role: 'assistant', text: 'Dos', attachments: [{ id: 'att_1', fileId: 'file_abc123', filename: 'chart.png', mimeType: 'image/png', availability: 'referenced' }] },
+      { id: 'm3', role: 'user', text: 'Tres' }
+    ]
+  });
+  await db.saveConversation({
+    canonicalId: 'conv_chatgpt_hydr1',
+    title: 'Hydrate Guard',
+    source: { platform: 'chatgpt', conversationId: 'hydr1', acquisitionMethod: 'dom-passive' },
+    integrity: { status: 'partial', acquisitionMethod: 'dom-passive' },
+    attachments: [{ id: 'att_1', fileId: 'file_abc123', filename: 'chart.png', mimeType: 'image/png', dataURI: recoveredUri, availability: 'embedded' }],
+    messages: [
+      { id: 'm2', role: 'assistant', text: 'Dos', attachments: [{ id: 'att_1', fileId: 'file_abc123', filename: 'chart.png', mimeType: 'image/png', dataURI: recoveredUri, availability: 'embedded' }] }
+    ]
+  });
+  const hydratedRec = await db.getConversation('conv_chatgpt_hydr1');
+  assert.equal(hydratedRec.messages.length, 3, 'Existing verified messages must be preserved');
+  assert.equal(hydratedRec.attachments[0].dataURI, recoveredUri, 'Newly recovered binary must hydrate into existing verified record');
+  assert.equal(hydratedRec.messages[1].attachments[0].dataURI, recoveredUri, 'Message-level attachment must receive recovered binary');
+
+  // Verify popup initial save clearAll handling marks deletedCanonicalIds
+  const popupSrc = fs.readFileSync(path.join(ROOT, 'extension/src/popup/popup.js'), 'utf8');
+  assert.ok(popupSrc.includes("if (error?.code === 'WRITE_ABORTED_BY_CLEAR_ALL'"), 'Initial save clearAll abort must mark canonicalId in deletedCanonicalIds');
 });
