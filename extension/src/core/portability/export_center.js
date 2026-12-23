@@ -85,17 +85,22 @@
 
   function dataUriToUint8Array(dataUri) {
     if (!dataUri || !dataUri.includes(',')) return new Uint8Array(0);
-    const base64 = dataUri.split(',')[1];
+    const base64 = String(dataUri.split(',')[1] || '').replace(/\s+/g, '');
+    if (!base64) return new Uint8Array(0);
     if (typeof Buffer !== 'undefined') {
       return new Uint8Array(Buffer.from(base64, 'base64'));
     }
-    const binaryStr = atob(base64);
-    const len = binaryStr.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = binaryStr.charCodeAt(i);
+    try {
+      const binaryStr = atob(base64);
+      const len = binaryStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      return bytes;
+    } catch (_) {
+      return new Uint8Array(0);
     }
-    return bytes;
   }
 
   function uint8ArrayToBase64(bytes) {
@@ -129,13 +134,26 @@
   }
 
   function detectMagicMimeType(bytes) {
-    if (!bytes || bytes.length < 4) return '';
-    if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && (bytes.length < 5 || bytes[4] === 0x2D)) return 'application/pdf';
-    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return 'image/png';
+    if (!bytes || bytes.length < 3) return '';
+    if (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2D) return 'application/pdf';
+    if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 && bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) return 'image/png';
     if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg';
-    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return 'image/gif';
+    if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61) return 'image/gif';
     if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
         bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+    if (bytes.length >= 16 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+      const boxSize = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+      const boxEnd = boxSize === 0 ? bytes.length : boxSize;
+      if (boxEnd >= 16 && boxEnd <= bytes.length && ((boxEnd - 16) % 4) === 0) {
+        const readFourCC = (off) => String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
+        const major = readFourCC(8);
+        if (major === 'avif' || major === 'avis') return 'image/avif';
+        for (let off = 16; off + 4 <= boxEnd; off += 4) {
+          const brand = readFourCC(off);
+          if (brand === 'avif' || brand === 'avis') return 'image/avif';
+        }
+      }
+    }
     return '';
   }
 

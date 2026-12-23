@@ -13,9 +13,9 @@
   <a href="README.md">English</a> · <strong>Español</strong>
 </p>
 
-**Tus conversaciones de ChatGPT, listas para la siguiente IA que uses.**
+**Tus conversaciones de IA, listas para el siguiente modelo que uses.**
 
-Lossy guarda tus conversaciones de ChatGPT en tu navegador, las organiza en proyectos y prepara el contexto que necesitas para seguir en otro lugar, como Claude. Cada exportación incluye enlaces a su origen y un recibo de integridad, así que siempre sabes qué llevaste contigo.
+Lossy guarda tus conversaciones de **ChatGPT, Gemini y Claude** en tu navegador, las organiza en proyectos y prepara el contexto que necesitas para seguir en otro lugar. Cada exportación incluye enlaces a su origen y un recibo de integridad, así que siempre sabes qué llevaste contigo.
 
 <p align="center">
   <img src="docs/showcase-es-v2.png" alt="Lossy en uso: la ventana emergente de captura, la biblioteca y una transferencia en preparación" width="100%">
@@ -23,16 +23,19 @@ Lossy guarda tus conversaciones de ChatGPT en tu navegador, las organiza en proy
 
 ## Qué puedes hacer
 
-- Guardar una conversación de ChatGPT con un clic, incluidas sus imágenes.
+- Guardar conversaciones de **ChatGPT, Gemini y Claude** con un clic, incluidas imágenes, tablas, bloques de código y gráficas.
+- Seleccionar mensajes específicos directo en ChatGPT, Gemini o Claude con el selector flotante en página (rango con Mayús+Clic, «Solo IA», copia limpia o exportación Markdown selectiva).
 - Organizar las conversaciones en proyectos con objetivo, decisiones, preguntas abiertas y siguiente paso.
-- Exportar a Markdown, PDF, Word, PNG, JSON o TXT, con imágenes y enlaces a su origen.
-- Preparar un paquete de contexto para Claude u otra IA, con resumen y recibo de integridad.
+- Exportar a Markdown (archivo único o ZIP con `assets/`), Obsidian, HTML offline autónomo, PDF (rápido o Estudio de Documentos Crystal Obsidian con vista previa), Word (DOCX), PNG, JSON o TXT.
+- Sincronizar el tema Claro, Oscuro o Sistema entre Popup, Workspace y Estudio de Documentos.
 - Buscar en todo lo que guardaste. La búsqueda se hace en tu equipo.
+- Preparar un paquete de contexto para Claude u otra IA, con resumen y recibo de integridad.
 
 ## Tus datos se quedan contigo
 
 - Sin backend, sin telemetría y sin servidores que reciban tu historial.
 - Lossy no tiene cuentas propias.
+- Las imágenes se validan por firma binaria real (PNG de 8 bytes, JPEG, GIF, WebP y AVIF ISO-BMFF) y las capturas visuales verifican pestaña y URL exacta antes y después.
 - Las credenciales de tu sesión solo se usan mientras se ejecuta una acción. Nunca se guardan ni se exportan.
 - Todo lo que guardas vive en tu navegador.
 
@@ -41,13 +44,13 @@ Lossy guarda tus conversaciones de ChatGPT en tu navegador, las organiza en proy
 1. Descarga este repositorio como ZIP o clónalo.
 2. Abre `chrome://extensions` y activa el **Modo de desarrollador**.
 3. Pulsa **Cargar descomprimida** y elige la carpeta `extension`.
-4. Recarga tu pestaña de ChatGPT y abre Lossy desde el menú de extensiones.
+4. Recarga tu pestaña de ChatGPT, Gemini o Claude y abre Lossy desde el menú de extensiones.
 
 ## Conviene saber
 
-- Lossy se abre en inglés. Puedes cambiar a español en Configuración.
-- Lossy es un proyecto independiente. No está afiliado a OpenAI ni a Anthropic.
-- La captura en vivo funciona con ChatGPT. Si ChatGPT cambia sus páginas internas, Lossy lee la página en su lugar, o puedes importar tu exportación oficial de ChatGPT.
+- Lossy está disponible en español e inglés (cámbialo cuando quieras en Configuración).
+- Lossy es un proyecto independiente. No está afiliado a OpenAI, Google ni Anthropic.
+- La captura en vivo funciona con ChatGPT, Gemini y Claude. Si ChatGPT cambia sus páginas internas, Lossy lee el DOM en su lugar, o puedes importar tu exportación oficial de ChatGPT.
 
 ## Licencia
 

@@ -5055,25 +5055,60 @@
       });
     }
 
-    // Tema: sigue al sistema salvo que el usuario elija uno; la elección se recuerda en este navegador.
+    // Tema: sigue al sistema salvo que el usuario elija uno; sincronizado entre Workspace, Documentos y Popup.
     const themeQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
-    const readTheme = () => { try { return localStorage.getItem('lossy_workspace_theme') || 'system'; } catch (_) { return 'system'; } };
-    function applyTheme(choice) {
-      const light = choice === 'theme-light' || (choice === 'system' && Boolean(themeQuery && themeQuery.matches));
+    const prefToChoice = (p) => (p === 'light' || p === 'theme-light') ? 'theme-light' : (p === 'dark' || p === 'theme-dark') ? 'theme-dark' : 'system';
+    const choiceToPref = (c) => c === 'theme-light' ? 'light' : c === 'theme-dark' ? 'dark' : 'system';
+    const readTheme = () => { try { return prefToChoice(localStorage.getItem('lossy_theme_preference') || localStorage.getItem('lossy_workspace_theme') || 'system'); } catch (_) { return 'system'; } };
+    function applyTheme(choice, persist = false) {
+      const normalized = prefToChoice(choice);
+      const light = normalized === 'theme-light' || (normalized === 'system' && Boolean(themeQuery && themeQuery.matches));
       document.body.classList.toggle('theme-light', light);
-      try { if (typeof chrome !== 'undefined' && chrome.storage?.local) chrome.storage.local.set({ lossy_studio_theme: light ? 'light' : 'dark' }); } catch (_) {}
       document.body.classList.toggle('theme-dark', !light);
-      document.querySelectorAll('[data-theme]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.theme === choice)));
+      document.querySelectorAll('[data-theme]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.theme === normalized)));
+      if (persist) {
+        const pref = choiceToPref(normalized);
+        try {
+          localStorage.setItem('lossy_workspace_theme', normalized);
+          localStorage.setItem('lossy_theme_preference', pref);
+          localStorage.setItem('lossy_studio_theme', light ? 'light' : 'dark');
+        } catch (_) {}
+        try {
+          if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+            chrome.storage.local.set({ lossy_theme_preference: pref, lossy_studio_theme: light ? 'light' : 'dark' });
+          }
+        } catch (_) {}
+      }
     }
-    applyTheme(readTheme());
+    applyTheme(readTheme(), false);
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      try {
+        chrome.storage.local.get(['lossy_theme_preference', 'lossy_studio_theme'], (res) => {
+          const shared = res?.lossy_theme_preference || res?.lossy_studio_theme;
+          if (shared) {
+            const c = prefToChoice(shared);
+            try { localStorage.setItem('lossy_workspace_theme', c); localStorage.setItem('lossy_theme_preference', choiceToPref(c)); } catch (_) {}
+            applyTheme(c, false);
+          }
+        });
+        if (chrome.storage.onChanged?.addListener) {
+          chrome.storage.onChanged.addListener((changes, area) => {
+            if (area !== 'local') return;
+            const next = changes.lossy_theme_preference?.newValue || changes.lossy_studio_theme?.newValue;
+            if (next) {
+              const c = prefToChoice(next);
+              try { localStorage.setItem('lossy_workspace_theme', c); localStorage.setItem('lossy_theme_preference', choiceToPref(c)); } catch (_) {}
+              applyTheme(c, false);
+            }
+          });
+        }
+      } catch (_) {}
+    }
     if (themeQuery && themeQuery.addEventListener) {
-      themeQuery.addEventListener('change', () => { if (readTheme() === 'system') applyTheme('system'); });
+      themeQuery.addEventListener('change', () => { if (readTheme() === 'system') applyTheme('system', false); });
     }
     document.querySelectorAll('[data-theme]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        try { localStorage.setItem('lossy_workspace_theme', btn.dataset.theme); } catch (_) {}
-        applyTheme(btn.dataset.theme);
-      });
+      btn.addEventListener('click', () => applyTheme(btn.dataset.theme, true));
     });
   });
 

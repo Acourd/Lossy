@@ -20,22 +20,61 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof c
 
 (function syncPopupTheme() {
   if (typeof document === 'undefined') return;
-  const apply = (mode) => {
-    if (document.body) {
-      document.body.classList.toggle('theme-light', mode === 'light');
+  const mediaQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: light)')
+    : null;
+  let currentPref = 'system';
+  const apply = (pref) => {
+    const norm = pref === 'light' || pref === 'theme-light' ? 'light'
+      : pref === 'dark' || pref === 'theme-dark' ? 'dark'
+      : 'system';
+    currentPref = norm;
+    if (!document.body) return;
+    if (norm === 'light') {
+      document.body.classList.add('theme-light');
+      document.body.classList.remove('theme-dark');
+    } else if (norm === 'dark') {
+      document.body.classList.remove('theme-light');
+      document.body.classList.add('theme-dark');
+    } else {
+      const osLight = Boolean(mediaQuery && mediaQuery.matches);
+      document.body.classList.toggle('theme-light', osLight);
+      document.body.classList.toggle('theme-dark', !osLight);
     }
   };
   const init = () => {
     try {
+      const localPref = typeof localStorage !== 'undefined'
+        ? (localStorage.getItem('lossy_theme_preference') || localStorage.getItem('lossy_studio_theme'))
+        : null;
+      if (localPref) apply(localPref);
       if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-        chrome.storage.local.get('lossy_studio_theme', (res) => {
-          if (res && res.lossy_studio_theme) {
-            apply(res.lossy_studio_theme);
+        chrome.storage.local.get(['lossy_theme_preference', 'lossy_studio_theme'], (res) => {
+          const pref = res?.lossy_theme_preference || res?.lossy_studio_theme;
+          if (pref) {
+            apply(pref);
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem('lossy_theme_preference', pref); } catch (_) {}
+          } else if (!localPref) {
+            apply('system');
           }
         });
-      } else if (typeof localStorage !== 'undefined') {
-        const stored = localStorage.getItem('lossy_studio_theme');
-        if (stored) apply(stored);
+        if (chrome.storage.onChanged?.addListener) {
+          chrome.storage.onChanged.addListener((changes, areaName) => {
+            if (areaName !== 'local') return;
+            if (changes.lossy_theme_preference?.newValue) {
+              apply(changes.lossy_theme_preference.newValue);
+            } else if (changes.lossy_studio_theme?.newValue) {
+              apply(changes.lossy_studio_theme.newValue);
+            }
+          });
+        }
+      } else if (!localPref) {
+        apply('system');
+      }
+      if (mediaQuery && mediaQuery.addEventListener) {
+        mediaQuery.addEventListener('change', () => {
+          if (currentPref === 'system') apply('system');
+        });
       }
     } catch (_) {}
   };
@@ -1012,6 +1051,20 @@ function initPopup() {
     if(!info?.missing || !currentTab?.id || !extractedData?.source?.conversationId)return;
     const sourceId=extractedData.source.conversationId;
     const entity=extractedData;
+    const wasPersisted=capturePersisted;
+    let dbForRecovery=null, wipeEpoch=null, idbWipeEpoch=null, recordStillExists=false;
+    if(wasPersisted && typeof LinerDB!=='undefined' && entity.canonicalId){
+      try{
+        dbForRecovery=new LinerDB();
+        await dbForRecovery.open();
+        wipeEpoch=dbForRecovery.getWipeEpoch();
+        idbWipeEpoch=dbForRecovery._resolveBaselineIdbEpoch();
+        const existingBefore=await dbForRecovery.getConversation(entity.canonicalId);
+        recordStillExists=Boolean(existingBefore);
+      }catch(_){
+        dbForRecovery=null;
+      }
+    }
     showFeedback('Recuperando las imágenes de la conversación…');
     const response=await new Promise(resolve=>{
       const timer=setTimeout(()=>resolve({success:false}),55000);
@@ -1020,8 +1073,19 @@ function initPopup() {
     if(currentConvId!==sourceId)throw new Error('La conversación cambió durante la exportación');
     if(response?.success && response.data?.source?.conversationId===sourceId){
       extractedData={...response.data,canonicalId:entity.canonicalId,updatedAt:new Date().toISOString()};
-      if(typeof LinerDB!=='undefined'){
-        try{await new LinerDB().saveConversation(extractedData);capturePersisted=true;}catch(error){capturePersisted=false;showFeedback('Recursos recuperados, pero no se pudo guardar: '+error.message,true);}
+      if(wasPersisted && recordStillExists && dbForRecovery){
+        try{
+          const stillPresent=await dbForRecovery.getConversation(entity.canonicalId);
+          if(!stillPresent){
+            capturePersisted=false;
+          }else{
+            await dbForRecovery.saveConversation(extractedData,{expectedWipeEpoch:wipeEpoch,expectedIdbWipeEpoch:idbWipeEpoch});
+            capturePersisted=true;
+          }
+        }catch(error){
+          capturePersisted=false;
+          showFeedback('Recursos recuperados, pero no se pudo guardar: '+error.message,true);
+        }
       }
     }
     updateAssetReadiness();

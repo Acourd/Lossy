@@ -1916,26 +1916,26 @@ body.theme-light .quick-export-chip.fmt-png:hover { background: rgba(22, 101, 52
 
 
 
-/* Lossy workspace: a consistent, legible home for saved context. */
+/* Lossy workspace: a consistent, legible home for saved context (neutral Crystal Obsidian base). */
 :root {
-  --bg-base:#121a1e; --bg-sidebar:#10171b; --bg-surface:#1b262c;
-  --bg-surface-hover:#24343d; --bg-surface-active:#293e45;
+  --bg-base:#09090b; --bg-sidebar:#0c0d10; --bg-surface:#141519;
+  --bg-surface-hover:#1d1e24; --bg-surface-active:#25272e;
   --border-color:rgba(255, 255, 255, 0.14); --border-subtle:rgba(255, 255, 255, 0.08);
-  --text-primary:#edf3f5; --text-secondary:#b0bfc7; --text-tertiary:#98adb8;
-  --accent-blue:#9bdfc9; --accent-blue-hover:#b9ebdc; --accent-green:#f2f3f5; --accent-amber:#f0ce8e; --accent-red:#ffaaa3;
-  --accent-soft:#253f3a; --on-accent:#122d24;
+  --text-primary:#f1f2f5; --text-secondary:#a9adb6; --text-tertiary:#80848d;
+  --accent-blue:#e9eaee; --accent-blue-hover:#ffffff; --accent-green:#f2f3f5; --accent-amber:#f0ce8e; --accent-red:#ffaaa3;
+  --accent-soft:rgba(255, 255, 255, 0.10); --on-accent:#0a0a0c;
   --radius-md:12px; --radius-lg:16px;
-  --shadow-sm:0 2px 6px #0000000c; --shadow-md:0 12px 36px #0004;
+  --shadow-sm:0 2px 6px rgba(0, 0, 0, 0.18); --shadow-md:0 12px 36px rgba(0, 0, 0, 0.42);
   color-scheme:dark;
 }
 body.theme-light {
-  --bg-base:#f5f7f8; --bg-sidebar:#edf2f4; --bg-surface:#ffffff;
-  --bg-surface-hover:#f0f5f6; --bg-surface-active:#e2efea;
-  --border-color:#cbd7dc; --border-subtle:#dce4e8;
-  --text-primary:#1c3039; --text-secondary:#4f626d; --text-tertiary:#5d707b;
-  --accent-blue:#17634f; --accent-blue-hover:#124d3f; --accent-green:#1c1d20; --accent-amber:#8c530d; --accent-red:#b43b33;
-  --accent-soft:#e2f2eb; --on-accent:#ffffff;
-  --shadow-sm:0 2px 6px #213d4d06; --shadow-md:0 12px 36px #213d4d1f;
+  --bg-base:#f5f5f7; --bg-sidebar:#efeff2; --bg-surface:#ffffff;
+  --bg-surface-hover:#f2f3f5; --bg-surface-active:#e6e7eb;
+  --border-color:rgba(17, 18, 20, 0.16); --border-subtle:rgba(17, 18, 20, 0.09);
+  --text-primary:#111214; --text-secondary:#4d5058; --text-tertiary:#666a73;
+  --accent-blue:#1c1d20; --accent-blue-hover:#000000; --accent-green:#1c1d20; --accent-amber:#8c530d; --accent-red:#b43b33;
+  --accent-soft:rgba(17, 18, 20, 0.08); --on-accent:#ffffff;
+  --shadow-sm:0 2px 6px rgba(17, 18, 20, 0.05); --shadow-md:0 12px 36px rgba(17, 18, 20, 0.12);
   color-scheme:light;
 }
 body { font-size:14px; line-height:1.55; -webkit-font-smoothing:antialiased; }

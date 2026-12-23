@@ -330,8 +330,8 @@
       if (rect.width === 0 && rect.height === 0) return false;
       if ((rect.width > 0 && rect.width <= 40) || (rect.height > 0 && rect.height <= 40)) return false;
     }
-    const w = Number(img.getAttribute?.('width')) || img.naturalWidth || img.width || 0;
-    const h = Number(img.getAttribute?.('height')) || img.naturalHeight || img.height || 0;
+    const w = Number(img.getAttribute?.('width')) || img.naturalWidth || img.width || (rect ? rect.width : 0) || 0;
+    const h = Number(img.getAttribute?.('height')) || img.naturalHeight || img.height || (rect ? rect.height : 0) || 0;
     if ((w > 0 && w <= 40) || (h > 0 && h <= 40)) return false;
     const alt = (img.getAttribute?.('alt') || img.getAttribute?.('aria-label') || '').trim();
     if (alt && /^(?:google(?:\s+logo)?|gemini(?:\s+logo|\s+sparkle)?|sparkle|logo|icon|avatar|step[-_\s]?marker)$/i.test(alt) && (w === 0 || w <= 96) && (h === 0 || h <= 96)) return false;
@@ -393,6 +393,7 @@
 
   function extractImagesFromNode(node, platform, turnIdx) {
     if (!node || !node.querySelectorAll) return [];
+    const capturedEls = new Set();
     const imgs = querySelectorAllDeep(node, 'img').filter(isContentImage);
     const seen = new Set();
     const out = [];
@@ -400,6 +401,7 @@
       const src = img.currentSrc || (img.getAttribute ? img.getAttribute('src') : null) || img.src || '';
       if (!src || seen.has(src)) return;
       seen.add(src);
+      capturedEls.add(img);
       const dataURI = captureImgSyncDataUri(img);
       const alt = (img.getAttribute ? img.getAttribute('alt') : '') || '';
       const uriSrc = dataURI || (src.startsWith('data:image/') ? src : '');
@@ -448,6 +450,7 @@
         }
         if (!dataURI) dataURI = canvas.toDataURL('image/png');
         if (!dataURI || !dataURI.startsWith('data:image/')) return;
+        capturedEls.add(canvas);
         const filename = `${platform}_chart_${turnIdx + 1}_${cIdx + 1}.png`;
         out.push({
           id: `att_${platform}_canvas_${turnIdx + 1}_${cIdx + 1}`,
@@ -535,6 +538,7 @@
           rawSvg = targetSvg.outerHTML;
         }
         if (!rawSvg) return;
+        capturedEls.add(svg);
         if (!/xmlns\s*=/.test(rawSvg)) {
           rawSvg = rawSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
         }
@@ -563,7 +567,6 @@
     });
 
     // Capture Gemini Rich Response Cards (.rrc-card / .mini-app-container / web-preview) and sandboxed/cross-origin chart iframes
-    const capturedEls = new Set([...imgs, ...canvases, ...svgs]);
     const visualWidgets = querySelectorAllDeep(
       node,
       '.rrc-card, .mini-app-container, web-preview, iframe, [class*="chart"], [data-test-id*="chart"], [class*="visualization"], [class*="graph-container"], google-chart, chart-renderer, [role="img"], [role="figure"]'
@@ -677,7 +680,13 @@
       messages,
       conversationMessageCount: messages.length,
       visibleMessageCount: messages.length,
-      integrity: { status: messages.length > 0 ? 'captured' : 'partial' },
+      integrity: {
+        status: 'partial',
+        reason: messages.length > 0 ? 'DOM_ONLY_UNVERIFIED_HISTORY' : 'NO_MESSAGES_VISIBLE',
+        notice: messages.length > 0
+          ? 'Captura basada en los turnos visibles en el DOM; verifica si existe historial previo sin cargar.'
+          : 'No se detectaron mensajes visibles en el DOM.'
+      },
       attachments: allAttachments,
       references: []
     };

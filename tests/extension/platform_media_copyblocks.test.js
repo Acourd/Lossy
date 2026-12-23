@@ -106,8 +106,8 @@ test('Service Worker FETCH_IMAGE_DATA_URI valida remitente, HTTPS, host permitid
     LinerDB: class { async open() { return this; } },
     fetch: async () => ({
       ok: true,
-      headers: { get: (h) => h.toLowerCase() === 'content-type' ? 'image/png' : '4' },
-      arrayBuffer: async () => Uint8Array.from([137, 80, 78, 71]).buffer
+      headers: { get: (h) => h.toLowerCase() === 'content-type' ? 'image/png' : '8' },
+      arrayBuffer: async () => Uint8Array.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).buffer
     }),
     chrome: {
       runtime: {

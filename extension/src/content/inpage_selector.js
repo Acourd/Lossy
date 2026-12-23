@@ -318,9 +318,18 @@
       if (!item.snapshotText || !currentText) return false;
       if (currentText === item.snapshotText) return true;
       // Allow legitimate in-place streaming growth only for assistant turns (strict monotonic prefix)
-      if (item.role === 'assistant' && currentText.length > item.snapshotText.length && currentText.startsWith(item.snapshotText)) {
-        item.snapshotText = currentText;
-        return true;
+      if (item.role === 'assistant' && currentText.length > item.snapshotText.length) {
+        if (currentText.startsWith(item.snapshotText)) {
+          item.snapshotText = currentText;
+          return true;
+        }
+        // Handle fenced code-block streaming where the closing fence moves downward as lines arrive
+        const stripTrailingFence = (s) => String(s || '').replace(/\n(`{3,}|~{3,})[ \t]*$/, '');
+        const prevOpen = stripTrailingFence(item.snapshotText);
+        if (prevOpen !== item.snapshotText && prevOpen.length > 0 && currentText.startsWith(prevOpen)) {
+          item.snapshotText = currentText;
+          return true;
+        }
       }
       return false;
     }

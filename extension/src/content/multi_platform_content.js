@@ -370,6 +370,28 @@
 
   initNavigationTracking();
 
+  function detectMagicImageMime(b) {
+    if (!b || b.length < 3) return null;
+    if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47 && b[4] === 0x0D && b[5] === 0x0A && b[6] === 0x1A && b[7] === 0x0A) return 'image/png';
+    if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+    if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61) return 'image/gif';
+    if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+    if (b.length >= 16 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+      const boxSize = ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+      const boxEnd = boxSize === 0 ? b.length : boxSize;
+      if (boxEnd >= 16 && boxEnd <= b.length && ((boxEnd - 16) % 4) === 0) {
+        const readFourCC = (off) => String.fromCharCode(b[off], b[off + 1], b[off + 2], b[off + 3]);
+        const major = readFourCC(8);
+        if (major === 'avif' || major === 'avis') return 'image/avif';
+        for (let off = 16; off + 4 <= boxEnd; off += 4) {
+          const brand = readFourCC(off);
+          if (brand === 'avif' || brand === 'avis') return 'image/avif';
+        }
+      }
+    }
+    return null;
+  }
+
   async function fetchAsDataUri(url, externalSignal) {
     if (!url) return null;
     if (/^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(url)) return { dataURI: url, mimeType: url.slice(5, url.indexOf(';')) };
@@ -388,19 +410,48 @@
       if (contentLen > MAX_IMAGE_BYTES) return null;
       const blob = await res.blob();
       if (!blob || !blob.size || blob.size > MAX_IMAGE_BYTES) return null;
-      const mimeType = String(blob.type || '').split(';')[0].trim().toLowerCase();
-      if (!SAFE_RASTER_MIME.test(mimeType)) return null;
-      const dataURI = await new Promise((resolve) => {
-        const reader = new FileReader();
-        const readTimer = setTimeout(() => resolve(null), 5000);
-        reader.onloadend = () => {
-          clearTimeout(readTimer);
-          resolve(typeof reader.result === 'string' && SAFE_RASTER_MIME.test(mimeType) ? reader.result : null);
-        };
-        reader.onerror = () => { clearTimeout(readTimer); resolve(null); };
-        reader.readAsDataURL(blob);
-      });
-      return dataURI ? { dataURI, mimeType } : null;
+      const declaredMime = String(blob.type || '').split(';')[0].trim().toLowerCase();
+      if (declaredMime && !SAFE_RASTER_MIME.test(declaredMime) && declaredMime !== 'application/octet-stream') return null;
+      let buf = null;
+      if (typeof blob.arrayBuffer === 'function') {
+        buf = await blob.arrayBuffer();
+      } else if (typeof FileReader !== 'undefined') {
+        buf = await new Promise((resolve) => {
+          const r = new FileReader();
+          const rt = setTimeout(() => resolve(null), 5000);
+          r.onloadend = () => { clearTimeout(rt); resolve(r.result instanceof ArrayBuffer ? r.result : null); };
+          r.onerror = () => { clearTimeout(rt); resolve(null); };
+          r.readAsArrayBuffer(blob);
+        });
+      }
+      if (!buf || !buf.byteLength || buf.byteLength > MAX_IMAGE_BYTES) return null;
+      const bytes = new Uint8Array(buf);
+      const detectedMime = detectMagicImageMime(bytes);
+      if (!detectedMime) return null;
+      let dataURI = null;
+      if (typeof btoa === 'function') {
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        dataURI = `data:${detectedMime};base64,${btoa(bin)}`;
+      } else if (typeof Buffer !== 'undefined') {
+        dataURI = `data:${detectedMime};base64,${Buffer.from(bytes).toString('base64')}`;
+      } else if (typeof FileReader !== 'undefined') {
+        const readTarget = typeof Blob !== 'undefined'
+          ? new Blob([bytes], { type: detectedMime })
+          : (declaredMime === detectedMime ? blob : null);
+        if (readTarget) {
+          dataURI = await new Promise((resolve) => {
+            const r = new FileReader();
+            const rt = setTimeout(() => resolve(null), 5000);
+            r.onloadend = () => { clearTimeout(rt); resolve(typeof r.result === 'string' ? r.result : null); };
+            r.onerror = () => { clearTimeout(rt); resolve(null); };
+            r.readAsDataURL(readTarget);
+          });
+        }
+      }
+      return dataURI ? { dataURI, mimeType: detectedMime } : null;
     } catch (_) {
       if (/^https:\/\//i.test(url) && !externalSignal?.aborted && typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
         try {
@@ -487,14 +538,15 @@
     });
   }
 
-  async function requestVisibleTabCapture(signal) {
+  async function requestVisibleTabCapture(signal, expectedUrl) {
     if (signal?.aborted) return { success: false, error: 'Abortado' };
     const waitMs = Math.max(0, 600 - (Date.now() - lastVisibleCaptureAt));
     if (waitMs > 0) await sleepAbortable(waitMs, signal);
     if (signal?.aborted) return { success: false, error: 'Abortado' };
+    const targetUrl = expectedUrl || (typeof window !== 'undefined' && window.location ? window.location.href : '');
     const attempt = () => new Promise((resolve) => {
       try {
-        chrome.runtime.sendMessage({ action: 'CAPTURE_VISIBLE_TAB' }, (r) => {
+        chrome.runtime.sendMessage({ action: 'CAPTURE_VISIBLE_TAB', expectedUrl: targetUrl }, (r) => {
           const err = chrome.runtime?.lastError;
           resolve(err ? { success: false, error: err.message } : (r || { success: false, error: 'Sin respuesta' }));
         });
@@ -522,12 +574,14 @@
     if (typeof chrome === 'undefined' || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') {
       return null;
     }
+    const startHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
     try {
       if (typeof el.scrollIntoView === 'function') {
         el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       }
       await sleepAbortable(200, signal);
       if (signal?.aborted || (document.visibilityState && document.visibilityState !== 'visible')) return null;
+      if ((typeof window !== 'undefined' && window.location ? window.location.href : '') !== startHref) return null;
       const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
       const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
       let rect = el.getBoundingClientRect();
@@ -539,13 +593,18 @@
           scroller.scrollTop += shift;
           await sleepAbortable(120, signal);
           if (signal?.aborted || (document.visibilityState && document.visibilityState !== 'visible')) return null;
+          if ((typeof window !== 'undefined' && window.location ? window.location.href : '') !== startHref) return null;
         }
       }
 
-      const capRes = await requestVisibleTabCapture(signal);
+      const capRes = await requestVisibleTabCapture(signal, startHref);
       if (signal?.aborted || (document.visibilityState && document.visibilityState !== 'visible')) return null;
+      if ((typeof window !== 'undefined' && window.location ? window.location.href : '') !== startHref) return null;
       if (!capRes || !capRes.success || typeof capRes.dataURI !== 'string') {
         console.warn('[Lossy] CAPTURE_VISIBLE_TAB falló:', capRes?.error || 'desconocido');
+        return null;
+      }
+      if (capRes.capturedUrl && capRes.capturedUrl !== startHref) {
         return null;
       }
 

@@ -187,10 +187,13 @@
   function isContentImage(img) {
     const src = img.currentSrc || img.getAttribute?.('src') || img.src || '';
     if (!src || /avatar|favicon|\/icons?\/|data:image\/svg/i.test(src)) return false;
-    if (img.closest?.('button, [role="button"], [role="toolbar"], [data-testid="tool-header"], [data-testid="plugin-header"], [data-testid="app-header"], [data-testid="connector-header"]')) return false;
-    const w = Number(img.getAttribute?.('width')) || img.naturalWidth || 0;
-    const h = Number(img.getAttribute?.('height')) || img.naturalHeight || 0;
-    return !((w > 0 && w <= 32) || (h > 0 && h <= 32));
+    if (img.closest?.('[role="toolbar"], [data-testid="tool-header"], [data-testid="plugin-header"], [data-testid="app-header"], [data-testid="connector-header"], nav, header, footer')) return false;
+    const rect = typeof img.getBoundingClientRect === 'function' ? img.getBoundingClientRect() : null;
+    const w = Number(img.getAttribute?.('width')) || img.naturalWidth || (rect ? rect.width : 0) || 0;
+    const h = Number(img.getAttribute?.('height')) || img.naturalHeight || (rect ? rect.height : 0) || 0;
+    if ((w > 0 && w <= 32) || (h > 0 && h <= 32)) return false;
+    if (img.closest?.('button, [role="button"]') && !(w >= 80 && h >= 48)) return false;
+    return true;
   }
 
   function waitMs(ms) {
@@ -775,7 +778,12 @@
             }
           });
 
-          const attachments = extractTurnAttachments(clone, msgId);
+          const rawContainerClone = container.cloneNode(true);
+          if (rawContainerClone.querySelectorAll) {
+            rawContainerClone.querySelectorAll('.lossy-action-wrapper, .lossy-message-action-btn, .lossy-popover-menu, .lossy-toast-notice, [data-lossy-ui="true"]').forEach(el => el.remove && el.remove());
+          }
+          const liveCanvases = extractLiveCanvasAttachments(container, msgId);
+          const attachments = [...extractTurnAttachments(rawContainerClone, msgId), ...liveCanvases];
 
           if (clone && typeof clone.querySelectorAll === 'function') {
           clone.querySelectorAll('[data-lossy-ui="true"]').forEach(n => n.remove());
@@ -806,7 +814,12 @@
           clone.querySelectorAll('.lossy-action-wrapper, .lossy-message-action-btn, .lossy-popover-menu, .lossy-toast-notice').forEach(el => el.remove && el.remove());
         }
         const msgId = art.getAttribute?.('data-message-id') || undefined;
-        const attachments = extractTurnAttachments(clone, msgId);
+        const rawArtClone = typeof art.cloneNode === 'function' ? art.cloneNode(true) : art;
+        if (rawArtClone.querySelectorAll) {
+          rawArtClone.querySelectorAll('.lossy-action-wrapper, .lossy-message-action-btn, .lossy-popover-menu, .lossy-toast-notice, [data-lossy-ui="true"]').forEach(el => el.remove && el.remove());
+        }
+        const liveCanvases = extractLiveCanvasAttachments(art, msgId);
+        const attachments = [...extractTurnAttachments(rawArtClone, msgId), ...liveCanvases];
         const explicitRole = (art.getAttribute?.('data-message-author-role') || clone.querySelector?.('[data-message-author-role]')?.getAttribute?.('data-message-author-role') || '').toLowerCase();
         const isAssistant = clone.querySelector ? clone.querySelector('.markdown') !== null : false;
         const role = ['user', 'assistant', 'system', 'tool'].includes(explicitRole) ? explicitRole : (isAssistant ? 'assistant' : 'user');

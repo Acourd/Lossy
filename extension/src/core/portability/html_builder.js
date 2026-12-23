@@ -541,10 +541,16 @@
       '.l-turn-body{padding:18px 22px;overflow-wrap:anywhere}',
       '.l-turn-body p{margin:0 0 12px}.l-turn-body p:last-child{margin-bottom:0}',
       '.l-turn-body a{color:var(--accent)}',
-      '.l-turn-body ul{padding-left:20px;margin:8px 0 12px}.l-turn-body li{margin-bottom:5px}',
+      '.l-turn-body ul,.l-turn-body ol{padding-left:22px;margin:8px 0 12px}.l-turn-body li{margin-bottom:5px}',
+      '.l-turn-body hr{border:0;border-top:1px solid var(--border);margin:18px 0}',
+      '.l-turn-body h2,.l-turn-body h3,.l-turn-body h4{margin:16px 0 8px;line-height:1.3;letter-spacing:-0.25px}',
+      '.l-turn-body :not(pre)>code{padding:1.5px 5px;border-radius:5px;border:1px solid var(--border);background:var(--card);font:.88em ui-monospace,Consolas,monospace}',
       '.l-turn-body blockquote{margin:10px 0;padding:8px 14px;border-left:3px solid var(--accent);color:var(--sec);background:var(--card);border-radius:0 8px 8px 0}',
       '.l-code-wrap{margin:12px 0;border:1px solid var(--border);border-radius:11px;overflow:hidden;background:var(--bg)}',
-      '.l-code-head{padding:5px 12px;font:600 11px ui-monospace,Consolas,monospace;color:var(--muted);border-bottom:1px solid var(--border)}',
+      '.l-code-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 12px;font:600 11px ui-monospace,Consolas,monospace;color:var(--muted);border-bottom:1px solid var(--border);background:var(--card)}',
+      '.l-copy-btn{padding:3px 9px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--sec);font:600 10.5px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;cursor:pointer;transition:border-color 140ms ease,color 140ms ease,background 140ms ease}',
+      '.l-copy-btn:hover{border-color:var(--accent);color:var(--text);background:var(--accent-soft)}',
+      '.l-missing-img{margin:10px 0;padding:10px 12px;border:1px dashed var(--border);border-radius:10px;background:var(--card);color:var(--muted);font-size:12px}',
       '.l-code-wrap pre{margin:0;padding:12px 14px;overflow-x:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}',
       '.l-table-wrap{overflow-x:auto;margin:12px 0}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid var(--border);padding:8px 10px;text-align:left}th{background:var(--card)}',
       '.l-fig{margin:12px 0}.l-fig img{max-width:100%;border-radius:10px;display:block}.l-fig figcaption{font-size:11px;color:var(--muted);margin-top:4px}',
@@ -557,7 +563,7 @@
       'body:not(.light) .lossy-widget-pct{color:var(--accent)}'
     ].join('\n');
 
-    const script = `(function(){const s=document.getElementById('l-search'),b=document.getElementById('l-theme'),turns=[...document.querySelectorAll('.l-turn')];b.onclick=()=>{document.body.classList.toggle('light');};s.oninput=()=>{const q=s.value.trim().toLowerCase();turns.forEach(t=>{t.classList.toggle('is-hidden',Boolean(q)&&!t.textContent.toLowerCase().includes(q));});};document.addEventListener('click',e=>{const btn=e.target&&e.target.closest?e.target.closest('.l-copy-btn'):null;if(!btn)return;const code=btn.closest('.l-code-wrap')?.querySelector('pre code, pre');if(!code||!navigator.clipboard)return;navigator.clipboard.writeText(code.textContent||'').then(()=>{btn.textContent='Copiado';setTimeout(()=>{btn.textContent='Copiar';},1500);}).catch(()=>{});});})();`;
+    const script = `(function(){const s=document.getElementById('l-search'),b=document.getElementById('l-theme'),turns=[...document.querySelectorAll('.l-turn')];const syncBtn=()=>{b.textContent=document.body.classList.contains('light')?'Modo oscuro':'Modo claro';};syncBtn();b.onclick=()=>{document.body.classList.toggle('light');syncBtn();};s.oninput=()=>{const q=s.value.trim().toLowerCase();turns.forEach(t=>{t.classList.toggle('is-hidden',Boolean(q)&&!t.textContent.toLowerCase().includes(q));});};document.addEventListener('click',e=>{const btn=e.target&&e.target.closest?e.target.closest('.l-copy-btn'):null;if(!btn)return;const code=btn.closest('.l-code-wrap')?.querySelector('pre code, pre');if(!code||!navigator.clipboard)return;navigator.clipboard.writeText(code.textContent||'').then(()=>{btn.textContent='Copiado';setTimeout(()=>{btn.textContent='Copiar';},1500);}).catch(()=>{});});})();`;
 
     return `<!doctype html>
 <html lang="es">

@@ -3,6 +3,6 @@
     "message": "Lossy — AI Context Portability"
   },
   "extensionDescription": {
-    "message": "Local-first portability for your ChatGPT conversations and context, ready for Claude and other AI tools. No backend."
+    "message": "Local-first portability for ChatGPT, Gemini, and Claude conversations and context. No backend."
   }
 }
