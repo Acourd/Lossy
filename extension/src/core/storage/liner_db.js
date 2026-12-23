@@ -146,7 +146,11 @@
         return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt };
       }
       if (isCompleteStatus(existing.integrity?.status) && isPartialStatus(incoming.integrity?.status)) {
-        return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt };
+        const existingMethod = String(existing.source?.acquisitionMethod || existing.integrity?.acquisitionMethod || '').toLowerCase();
+        const existingVerified = existingMethod === 'structured-session' || existing.integrity?.browserVerified === true;
+        if (existingVerified || incomingCount < existingCount) {
+          return { ...existing, title: incoming.title || existing.title, updatedAt: incoming.updatedAt || existing.updatedAt };
+        }
       }
     }
     const stableFileId = asset => {

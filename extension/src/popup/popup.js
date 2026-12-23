@@ -1048,11 +1048,11 @@ function initPopup() {
 
   async function recoverStoredImages() {
     const info=window.Lossy?.ChatGPTAssets?.summary(extractedData||{});
-    if(!info?.missing || !currentTab?.id || !extractedData?.source?.conversationId)return;
+    if(!info?.missing || !currentTab?.id || !extractedData?.source?.conversationId)return{deletedDuringRecovery:false};
     const sourceId=extractedData.source.conversationId;
     const entity=extractedData;
     const wasPersisted=capturePersisted;
-    let dbForRecovery=null, wipeEpoch=null, idbWipeEpoch=null, recordStillExists=false;
+    let dbForRecovery=null, wipeEpoch=null, idbWipeEpoch=null, recordStillExists=false, deletedDuringRecovery=false;
     if(wasPersisted && typeof LinerDB!=='undefined' && entity.canonicalId){
       try{
         dbForRecovery=new LinerDB();
@@ -1061,6 +1061,10 @@ function initPopup() {
         idbWipeEpoch=dbForRecovery._resolveBaselineIdbEpoch();
         const existingBefore=await dbForRecovery.getConversation(entity.canonicalId);
         recordStillExists=Boolean(existingBefore);
+        if(!recordStillExists){
+          capturePersisted=false;
+          deletedDuringRecovery=true;
+        }
       }catch(_){
         dbForRecovery=null;
       }
@@ -1078,17 +1082,22 @@ function initPopup() {
           const stillPresent=await dbForRecovery.getConversation(entity.canonicalId);
           if(!stillPresent){
             capturePersisted=false;
+            deletedDuringRecovery=true;
           }else{
             await dbForRecovery.saveConversation(extractedData,{expectedWipeEpoch:wipeEpoch,expectedIdbWipeEpoch:idbWipeEpoch});
             capturePersisted=true;
           }
         }catch(error){
           capturePersisted=false;
+          if(error?.code==='WRITE_ABORTED_BY_CLEAR_ALL'||/WRITE_ABORTED_BY_CLEAR_ALL/.test(String(error?.message||''))){
+            deletedDuringRecovery=true;
+          }
           showFeedback('Recursos recuperados, pero no se pudo guardar: '+error.message,true);
         }
       }
     }
     updateAssetReadiness();
+    return{deletedDuringRecovery};
   }
 
   async function exportWithCenter(format, customProfile = null, customOptions = {}) {
@@ -1101,11 +1110,21 @@ function initPopup() {
     }
     if (format === 'pdf' && !customOptions.quickPdf) {
       try {
-        await recoverStoredImages();
-        if (!await assertActiveTabIdentityMatches()) return;
         const db = new LinerDB();
+        await db.open().catch(() => {});
+        const pdfWipeEpoch = db.getWipeEpoch();
+        const pdfIdbWipeEpoch = db._resolveBaselineIdbEpoch();
+        const recovery = await recoverStoredImages();
+        if (!await assertActiveTabIdentityMatches()) return;
+        if (recovery?.deletedDuringRecovery) {
+          // Record was deleted while recovering images; do not resurrect it in the library.
+          return exportWithCenter('pdf', customProfile, { ...customOptions, quickPdf: true });
+        }
         if (!capturePersisted) {
-          try { await db.saveConversation(extractedData); capturePersisted = true; }
+          try {
+            await db.saveConversation(extractedData, { expectedWipeEpoch: pdfWipeEpoch, expectedIdbWipeEpoch: pdfIdbWipeEpoch });
+            capturePersisted = true;
+          }
           catch (_) {
             // Without storage the editor cannot open this capture; download the direct PDF so it is not lost.
             return exportWithCenter('pdf', customProfile, { ...customOptions, quickPdf: true });

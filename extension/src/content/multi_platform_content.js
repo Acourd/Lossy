@@ -707,6 +707,7 @@
           att.mimeType = hydrated.mimeType || att.mimeType || 'image/png';
           const ext = att.mimeType.includes('jpeg') || att.mimeType.includes('jpg') ? 'jpg'
             : att.mimeType.includes('webp') ? 'webp'
+            : att.mimeType.includes('avif') ? 'avif'
             : att.mimeType.includes('gif') ? 'gif' : 'png';
           if (att.filename && /\.png$/i.test(att.filename) && ext !== 'png') {
             att.filename = att.filename.replace(/\.png$/i, `.${ext}`);

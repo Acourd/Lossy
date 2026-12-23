@@ -1155,6 +1155,10 @@ body.theme-dark {
   --text-primary: var(--md-on-surface);
   --text-secondary: var(--md-on-surface-variant);
   --text-muted: #80848d;
+  --status-ready: #f2f3f5;
+  --status-amber: #f4ce8d;
+  --status-red: #f2b8b5;
+  --status-idle: #80848d;
   --accent: var(--md-primary);
   --accent-strong: #ffffff;
   --accent-soft: rgba(255, 255, 255, 0.13);
@@ -1201,6 +1205,10 @@ body.theme-light {
   --text-primary: var(--md-on-surface);
   --text-secondary: var(--md-on-surface-variant);
   --text-muted: #666a73;
+  --status-ready: #1c1d20;
+  --status-amber: #94580c;
+  --status-red: #b3261e;
+  --status-idle: #666a73;
   --accent: #1c1d20;
   --accent-strong: #000000;
   --accent-soft: rgba(20, 21, 24, 0.10);

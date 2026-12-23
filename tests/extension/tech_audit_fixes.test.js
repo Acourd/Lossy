@@ -730,3 +730,75 @@ test('html_builder surfaces partial integrity notice in archive metadata', () =>
   });
   assert.ok(html.includes('Captura parcial (solo mensajes disponibles)'), 'Offline HTML archive must declare partial captures honestly');
 });
+
+test('liner_db updates legacy DOM-only captured record with newer partial DOM-only capture while protecting structured captures', async () => {
+  const { LinerDB } = require(path.join(ROOT, 'extension/src/core/storage/liner_db.js'));
+  const db = new LinerDB();
+  await db.saveConversation({
+    canonicalId: 'conv_gemini_dom1',
+    title: 'Gemini Old',
+    source: { platform: 'gemini', conversationId: 'dom1', acquisitionMethod: 'dom-passive' },
+    integrity: { status: 'captured', acquisitionMethod: 'dom-passive' },
+    messages: [{ id: 'm1', role: 'user', text: 'Hola' }, { id: 'm2', role: 'assistant', text: 'Vieja' }]
+  });
+  await db.saveConversation({
+    canonicalId: 'conv_gemini_dom1',
+    title: 'Gemini New',
+    source: { platform: 'gemini', conversationId: 'dom1', acquisitionMethod: 'dom-passive' },
+    integrity: { status: 'partial', acquisitionMethod: 'dom-passive' },
+    messages: [
+      { id: 'm1', role: 'user', text: 'Hola' },
+      { id: 'm2', role: 'assistant', text: 'Nueva' },
+      { id: 'm3', role: 'user', text: 'Seguimiento' }
+    ]
+  });
+  const updated = await db.getConversation('conv_gemini_dom1');
+  assert.equal(updated.messages.length, 3, 'Newer DOM-only partial capture must update legacy DOM-only captured record');
+  assert.equal(updated.integrity.status, 'partial');
+
+  // Structured verified capture MUST still be protected from partial overwrite
+  await db.saveConversation({
+    canonicalId: 'conv_chatgpt_str1',
+    title: 'ChatGPT Structured',
+    source: { platform: 'chatgpt', conversationId: 'str1', acquisitionMethod: 'structured-session' },
+    integrity: { status: 'captured', acquisitionMethod: 'structured-session', browserVerified: true },
+    messages: [{ id: 'm1', role: 'user', text: 'Uno' }, { id: 'm2', role: 'assistant', text: 'Dos' }]
+  });
+  await db.saveConversation({
+    canonicalId: 'conv_chatgpt_str1',
+    title: 'ChatGPT Partial',
+    source: { platform: 'chatgpt', conversationId: 'str1', acquisitionMethod: 'dom-passive' },
+    integrity: { status: 'partial', acquisitionMethod: 'dom-passive' },
+    messages: [{ id: 'm1', role: 'user', text: 'Uno' }, { id: 'm2', role: 'assistant', text: 'Dos' }, { id: 'm3', role: 'user', text: 'Tres' }]
+  });
+  const kept = await db.getConversation('conv_chatgpt_str1');
+  assert.equal(kept.messages.length, 2, 'Verified structured-session capture must remain protected from partial overwrite');
+  assert.equal(kept.integrity.status, 'captured');
+});
+
+test('document_model warns on partial integrity and popup/content_script fix AVIF ext, PDF delete guard, and status tokens', async () => {
+  const docModel = require(path.join(ROOT, 'extension/src/core/portability/document_model.js'));
+  const prepared = await docModel.prepare([{
+    canonicalId: 'conv_gemini_p1',
+    title: 'Partial Doc',
+    source: { platform: 'gemini', conversationId: 'p1' },
+    integrity: { status: 'partial', reason: 'DOM_ONLY_UNVERIFIED_HISTORY' },
+    messages: [{ id: 'm1', role: 'user', text: 'Hola' }]
+  }]);
+  assert.ok(prepared.warnings.some((w) => /capturas parciales/i.test(w)), 'Document Studio must warn when source capture is partial');
+
+  const mpcSrc = fs.readFileSync(path.join(ROOT, 'extension/src/content/multi_platform_content.js'), 'utf8');
+  assert.ok(mpcSrc.includes("att.mimeType.includes('avif') ? 'avif'"), 'Hydrated AVIF must rename .png filename to .avif');
+
+  const popupSrc = fs.readFileSync(path.join(ROOT, 'extension/src/popup/popup.js'), 'utf8');
+  assert.ok(popupSrc.includes('if (recovery?.deletedDuringRecovery)'), 'PDF flow must not resurrect a conversation deleted during recovery');
+  assert.ok(popupSrc.includes('expectedWipeEpoch: pdfWipeEpoch'), 'PDF flow must pass expectedWipeEpoch when saving');
+
+  const popupCss = fs.readFileSync(path.join(ROOT, 'extension/src/popup/popup.css'), 'utf8');
+  const darkBlock = popupCss.match(/body\.theme-dark\s*\{[\s\S]*?\n\}/)?.[0] || '';
+  const lightBlock = popupCss.match(/body\.theme-light\s*\{[\s\S]*?\n\}/)?.[0] || '';
+  for (const tok of ['--status-ready', '--status-amber', '--status-red', '--status-idle']) {
+    assert.ok(darkBlock.includes(tok), `body.theme-dark must define ${tok}`);
+    assert.ok(lightBlock.includes(tok), `body.theme-light must define ${tok}`);
+  }
+});
