@@ -236,18 +236,23 @@
       const hasDistinctFreshAiTurn = parsedTurns.some((pt, i) =>
         pt.r !== 'user' && ((pt.b.length > 0 && !matches[i].textMatch) || (pt.a.length > 0 && !matches[i].attMatch))
       );
-      const hasSubstantiveStaleAi = parsedTurns.some((pt, i) => {
+      const isGenericShortFiller = (text) => {
+        const t = String(text || '').trim();
+        if (!t || t.length > 24 || /\d/.test(t)) return false;
+        return /^(?:ok(?:ay)?|listo|de nada|con gusto|claro|gracias|perfecto|entendido|yes|no|sure|done|got it|you'?re welcome|¡?de nada!?|¡?listo!?)[.!?]*$/i.test(t);
+      };
+      const hasNonGenericStaleAi = parsedTurns.some((pt, i) => {
         if (pt.r === 'user') return false;
-        return (matches[i].textMatch && pt.b.length >= 60) || matches[i].attMatch;
+        return (matches[i].textMatch && !isGenericShortFiller(pt.b)) || matches[i].attMatch;
       });
       if (domMatchesTarget) {
-        // When the container declares the target conversation ID, still reject mixed DOM
-        // carrying a substantive foreign assistant turn or only stale assistant turns,
-        // while allowing a short generic repeated assistant reply alongside a distinct fresh user turn.
+        // When the container declares the target conversation ID, reject mixed DOM carrying
+        // ANY non-generic foreign assistant turn (even short factual replies like dates) or
+        // only stale assistant turns; allow only generic short filler alongside a distinct fresh user turn.
         const hasDistinctFreshUserTurn = parsedTurns.some((pt, i) =>
           pt.r === 'user' && ((pt.b.length > 0 && !matches[i].textMatch) || (pt.a.length > 0 && !matches[i].attMatch))
         );
-        if (hasSubstantiveStaleAi || (hasStaleAiContent && !hasDistinctFreshAiTurn && !hasDistinctFreshUserTurn)) {
+        if (hasNonGenericStaleAi || (hasStaleAiContent && !hasDistinctFreshAiTurn && !hasDistinctFreshUserTurn)) {
           return true;
         }
         continue;

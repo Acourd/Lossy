@@ -333,7 +333,7 @@
       const incomingIds = new Set(incomingMsgs.filter(m => m && m.id).map(m => m.id));
       const missingOld = existingMsgs.filter(m => m && m.id && !incomingIds.has(m.id));
       const hasOverlap = overlaps.length > 0;
-      const isAuthoritativeUpgrade = !hasOverlap && incomingCount > existingCount && !isCompleteStatus(existing.integrity?.status);
+      const isAuthoritativeUpgrade = !hasOverlap && incomingCount > existingCount && !isCompleteStatus(existing.integrity?.status) && isCompleteStatus(incoming.integrity?.status);
       if (missingOld.length > 0 && !isAuthoritativeUpgrade) {
         // Anchor-preserving chronological merge: preserves prior messages, merges overlaps, places leading/middle/trailing incoming messages in order
         const mergedExisting = existingMsgs.slice();
@@ -663,6 +663,11 @@
 
       const prepare = existing => {
         this._assertWriteEpoch(writeEpoch, options);
+        if (options.updateOnlyIfExists && !existing) {
+          const err = new Error('RECORD_DELETED');
+          err.code = 'RECORD_DELETED';
+          throw err;
+        }
         const conflictMsg = hasConflictingIdentity(conv, existing);
         if (conflictMsg) {
           const err = new Error(conflictMsg);

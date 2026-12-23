@@ -274,6 +274,7 @@ function initPopup() {
 
   let extractedData = null;
   let capturePersisted = false;
+  const deletedCanonicalIds = new Set();
   let feedbackTimer = null;
   let isExporting = false;
 
@@ -779,6 +780,7 @@ function initPopup() {
 
         extractedData = acquired;
         capturePersisted = false;
+        if (acquired.canonicalId) deletedCanonicalIds.delete(acquired.canonicalId);
         const meta = extractedData.metadata || {};
         const totalMessages = extractedData.messages ? extractedData.messages.length : (meta.totalMessages || 0);
         const integrity = extractedData.integrity?.status || meta.integrity || 'harvested';
@@ -807,6 +809,7 @@ function initPopup() {
               const saveOpts = wipeSnapshot ? { expectedIdbWipeEpoch: wipeSnapshot.idbWipeEpoch } : undefined;
               await db.saveConversation(canonicalConv, saveOpts);
               extractedData = canonicalConv;
+              if (canonicalConv.canonicalId) deletedCanonicalIds.delete(canonicalConv.canonicalId);
               capturePersisted = true;
             }
           } catch (error) {persistenceError=error;}
@@ -1064,6 +1067,7 @@ function initPopup() {
         if(!recordStillExists){
           capturePersisted=false;
           deletedDuringRecovery=true;
+          deletedCanonicalIds.add(entity.canonicalId);
         }
       }catch(_){
         dbForRecovery=null;
@@ -1083,14 +1087,16 @@ function initPopup() {
           if(!stillPresent){
             capturePersisted=false;
             deletedDuringRecovery=true;
+            deletedCanonicalIds.add(entity.canonicalId);
           }else{
-            await dbForRecovery.saveConversation(extractedData,{expectedWipeEpoch:wipeEpoch,expectedIdbWipeEpoch:idbWipeEpoch});
+            await dbForRecovery.saveConversation(extractedData,{expectedWipeEpoch:wipeEpoch,expectedIdbWipeEpoch:idbWipeEpoch,updateOnlyIfExists:true});
             capturePersisted=true;
           }
         }catch(error){
           capturePersisted=false;
-          if(error?.code==='WRITE_ABORTED_BY_CLEAR_ALL'||/WRITE_ABORTED_BY_CLEAR_ALL/.test(String(error?.message||''))){
+          if(error?.code==='RECORD_DELETED'||error?.code==='WRITE_ABORTED_BY_CLEAR_ALL'||/RECORD_DELETED|WRITE_ABORTED_BY_CLEAR_ALL/.test(String(error?.message||''))){
             deletedDuringRecovery=true;
+            deletedCanonicalIds.add(entity.canonicalId);
           }
           showFeedback('Recursos recuperados, pero no se pudo guardar: '+error.message,true);
         }
@@ -1116,8 +1122,8 @@ function initPopup() {
         const pdfIdbWipeEpoch = db._resolveBaselineIdbEpoch();
         const recovery = await recoverStoredImages();
         if (!await assertActiveTabIdentityMatches()) return;
-        if (recovery?.deletedDuringRecovery) {
-          // Record was deleted while recovering images; do not resurrect it in the library.
+        if (recovery?.deletedDuringRecovery || (extractedData?.canonicalId && deletedCanonicalIds.has(extractedData.canonicalId))) {
+          // Record was deleted while recovering images (or in an earlier recovery); do not resurrect it on repeated PDF clicks.
           return exportWithCenter('pdf', customProfile, { ...customOptions, quickPdf: true });
         }
         if (!capturePersisted) {

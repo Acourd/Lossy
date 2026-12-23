@@ -671,6 +671,25 @@ test('multi_platform_content rejects mixed DOM with matching data-conversation-i
   ];
   const resRepeatedShort = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convD' });
   assert.equal(resRepeatedShort.success, true, 'Short repeated generic assistant reply with distinct fresh user turn must be allowed');
+
+  // 5. Short factual foreign assistant reply (e.g. a date, <60 chars) in mixed DOM -> MUST reject
+  historyObj.pushState({}, '', 'https://gemini.google.com/app/convE');
+  mainDeclaredId = 'c_convE';
+  turns = [
+    { role: 'user', text: '¿Cuándo entregamos?' },
+    { role: 'assistant', text: 'La fecha acordada es el 12 de enero' }
+  ];
+  assert.equal((await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convE' })).success, true);
+
+  historyObj.pushState({}, '', 'https://gemini.google.com/app/convF');
+  mainDeclaredId = 'c_convF';
+  turns = [
+    { role: 'user', text: 'Pregunta completamente distinta de F' },
+    { role: 'assistant', text: 'La fecha acordada es el 12 de enero' }
+  ];
+  const resShortFactual = await callMsg({ action: 'ACQUIRE_CONVERSATION', conversationId: 'convF' });
+  assert.equal(resShortFactual.success, false, 'Short factual foreign assistant reply must be rejected in mixed DOM even when data-conversation-id matches');
+  assert.match(resShortFactual.error, /STALE_DOM/);
 });
 
 test('multi_platform_content fails closed when capturedUrl is missing from CAPTURE_VISIBLE_TAB response', () => {
@@ -786,12 +805,18 @@ test('document_model warns on partial integrity and popup/content_script fix AVI
     messages: [{ id: 'm1', role: 'user', text: 'Hola' }]
   }]);
   assert.ok(prepared.warnings.some((w) => /capturas parciales/i.test(w)), 'Document Studio must warn when source capture is partial');
+  assert.ok(prepared.html.includes('integrity-notice'), 'Printed PDF HTML must include visible partial integrity notice');
+  assert.ok(prepared.markdown.includes('> **Integridad**: Captura parcial'), 'Studio Markdown must include partial integrity notice');
+
+  const docSrc = fs.readFileSync(path.join(ROOT, 'extension/src/documents/document.js'), 'utf8');
+  assert.ok(docSrc.includes("/\\.avif$/i.test(name)?'image/avif'"), 'Studio single-file Markdown must label .avif as image/avif');
 
   const mpcSrc = fs.readFileSync(path.join(ROOT, 'extension/src/content/multi_platform_content.js'), 'utf8');
   assert.ok(mpcSrc.includes("att.mimeType.includes('avif') ? 'avif'"), 'Hydrated AVIF must rename .png filename to .avif');
 
   const popupSrc = fs.readFileSync(path.join(ROOT, 'extension/src/popup/popup.js'), 'utf8');
-  assert.ok(popupSrc.includes('if (recovery?.deletedDuringRecovery)'), 'PDF flow must not resurrect a conversation deleted during recovery');
+  assert.ok(popupSrc.includes('deletedCanonicalIds.has(extractedData.canonicalId)'), 'Repeated PDF clicks must remember deleted conversations');
+  assert.ok(popupSrc.includes('updateOnlyIfExists:true'), 'recoverStoredImages must atomically refuse saving a deleted record');
   assert.ok(popupSrc.includes('expectedWipeEpoch: pdfWipeEpoch'), 'PDF flow must pass expectedWipeEpoch when saving');
 
   const popupCss = fs.readFileSync(path.join(ROOT, 'extension/src/popup/popup.css'), 'utf8');
@@ -801,4 +826,43 @@ test('document_model warns on partial integrity and popup/content_script fix AVI
     assert.ok(darkBlock.includes(tok), `body.theme-dark must define ${tok}`);
     assert.ok(lightBlock.includes(tok), `body.theme-light must define ${tok}`);
   }
+});
+
+test('liner_db preserves partial history when new partial capture has no overlap and rejects updateOnlyIfExists after delete', async () => {
+  const { LinerDB } = require(path.join(ROOT, 'extension/src/core/storage/liner_db.js'));
+  const db = new LinerDB();
+  await db.saveConversation({
+    canonicalId: 'conv_gemini_disjoint',
+    title: 'Disjoint Test',
+    source: { platform: 'gemini', conversationId: 'disjoint', acquisitionMethod: 'dom-passive' },
+    integrity: { status: 'partial', acquisitionMethod: 'dom-passive' },
+    messages: [{ id: 'a1', role: 'user', text: 'Primero' }, { id: 'a2', role: 'assistant', text: 'Respuesta uno' }]
+  });
+  await db.saveConversation({
+    canonicalId: 'conv_gemini_disjoint',
+    title: 'Disjoint Test',
+    source: { platform: 'gemini', conversationId: 'disjoint', acquisitionMethod: 'dom-passive' },
+    integrity: { status: 'partial', acquisitionMethod: 'dom-passive' },
+    messages: [
+      { id: 'b1', role: 'user', text: 'Segundo' },
+      { id: 'b2', role: 'assistant', text: 'Respuesta dos' },
+      { id: 'b3', role: 'user', text: 'Tercero' }
+    ]
+  });
+  const merged = await db.getConversation('conv_gemini_disjoint');
+  assert.ok(merged.messages.some((m) => m.id === 'a1'), 'Disjoint partial capture must not wipe prior partial turns');
+  assert.ok(merged.messages.some((m) => m.id === 'b3'), 'Disjoint partial capture must retain newly observed turns');
+
+  await db.deleteConversation('conv_gemini_disjoint');
+  await assert.rejects(
+    () => db.saveConversation({
+      canonicalId: 'conv_gemini_disjoint',
+      title: 'Ghost',
+      source: { platform: 'gemini', conversationId: 'disjoint', acquisitionMethod: 'dom-passive' },
+      integrity: { status: 'partial' },
+      messages: [{ id: 'g1', role: 'user', text: 'Resurrección' }]
+    }, { updateOnlyIfExists: true }),
+    /RECORD_DELETED/
+  );
+  assert.equal(await db.getConversation('conv_gemini_disjoint'), null, 'Deleted conversation must remain deleted');
 });
