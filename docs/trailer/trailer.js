@@ -45,7 +45,8 @@
     en: {
       studioSub: 'Launch Trailer',
       capturesBtn: 'Captures',
-      exportBtn: 'Export .webm',
+      exportBtn: 'Export .mp4',
+      exportBtnFallback: 'Export .webm',
       exporting: 'Rendering 60 fps…',
       drawerTitle: 'Real product captures',
       drawerHint: 'Uses the 2× HiDPI repo screenshots for the selected language, or drop new PNG/WebP files to swap them instantly without editing code.',
@@ -56,7 +57,7 @@
       slotDocuments: 'Document Studio',
       customTag: 'Custom',
       assetFallback: 'Captures could not load from this path. Serve locally over HTTP or drop images in Captures.',
-      exportUnsupported: 'Your browser does not support MediaRecorder .webm.',
+      exportUnsupported: 'Your browser does not support MediaRecorder MP4/WebM export.',
       acts: [
         { id: 'hook', label: '01 · HOOK', start: 0.0, end: 2.1 },
         { id: 'capture', label: '02 · CAPTURE', start: 2.1, end: 5.0 },
@@ -95,7 +96,8 @@
     es: {
       studioSub: 'Launch Trailer',
       capturesBtn: 'Capturas',
-      exportBtn: 'Exportar .webm',
+      exportBtn: 'Exportar .mp4',
+      exportBtnFallback: 'Exportar .webm',
       exporting: 'Renderizando 60 fps…',
       drawerTitle: 'Capturas reales del producto',
       drawerHint: 'Usa las capturas 2× HiDPI del repositorio para el idioma activo, o arrastra PNG/WebP nuevos para probarlos sin editar código.',
@@ -106,7 +108,7 @@
       slotDocuments: 'Estudio de Documentos',
       customTag: 'Personalizada',
       assetFallback: 'No se pudieron cargar capturas desde esta ruta. Ábrelo con un servidor HTTP local o usa el botón Capturas.',
-      exportUnsupported: 'Tu navegador no soporta MediaRecorder .webm.',
+      exportUnsupported: 'Tu navegador no soporta exportar MP4/WebM con MediaRecorder.',
       acts: [
         { id: 'hook', label: '01 · INTRO', start: 0.0, end: 2.1 },
         { id: 'capture', label: '02 · CAPTURA', start: 2.1, end: 5.0 },
@@ -1282,6 +1284,11 @@
     iconSoundOn.classList.toggle('hidden', !state.soundOn);
     iconSoundOff.classList.toggle('hidden', state.soundOn);
     btnAudio.setAttribute('aria-pressed', String(state.soundOn));
+    const exportLabelEl = document.getElementById('export-label');
+    if (exportLabelEl) {
+      const c = COPY[state.lang];
+      exportLabelEl.textContent = pickExportFormat(state.soundOn).ext === 'mp4' ? c.exportBtn : c.exportBtnFallback;
+    }
   }
 
   function applyLocaleStrings() {
@@ -1355,7 +1362,33 @@
     updateUI();
   }
 
-  function exportWebm() {
+  function pickExportFormat(withAudio) {
+    if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+      return { mimeType: '', ext: 'webm' };
+    }
+    const candidates = withAudio
+      ? [
+          { mimeType: 'video/mp4;codecs="avc1.424028,mp4a.40.2"', ext: 'mp4' },
+          { mimeType: 'video/mp4;codecs="avc1,mp4a.40.2"', ext: 'mp4' },
+          { mimeType: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
+          { mimeType: 'video/mp4;codecs="avc1,opus"', ext: 'mp4' },
+          { mimeType: 'video/mp4', ext: 'mp4' },
+          { mimeType: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+          { mimeType: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+          { mimeType: 'video/webm', ext: 'webm' }
+        ]
+      : [
+          { mimeType: 'video/mp4;codecs="avc1.424028"', ext: 'mp4' },
+          { mimeType: 'video/mp4;codecs=avc1', ext: 'mp4' },
+          { mimeType: 'video/mp4', ext: 'mp4' },
+          { mimeType: 'video/webm;codecs=vp9', ext: 'webm' },
+          { mimeType: 'video/webm;codecs=vp8', ext: 'webm' },
+          { mimeType: 'video/webm', ext: 'webm' }
+        ];
+    return candidates.find((c) => MediaRecorder.isTypeSupported(c.mimeType)) || { mimeType: '', ext: 'webm' };
+  }
+
+  function exportVideo() {
     if (state.exporting) return;
     if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
       assetNoticeText.textContent = COPY[state.lang].exportUnsupported;
@@ -1375,15 +1408,15 @@
     renderFrame(0);
 
     const stream = canvas.captureStream(FPS);
-    if (state.soundOn && audio.ensure() && audio.mediaDest) {
+    const hasAudio = state.soundOn && audio.ensure() && audio.mediaDest;
+    if (hasAudio) {
       for (const track of audio.mediaDest.stream.getAudioTracks()) stream.addTrack(track);
     }
 
-    const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
-      .find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    const fmt = pickExportFormat(Boolean(hasAudio));
     let recorder;
     try {
-      recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 14_000_000 } : undefined);
+      recorder = new MediaRecorder(stream, fmt.mimeType ? { mimeType: fmt.mimeType, videoBitsPerSecond: 14_000_000 } : undefined);
     } catch (_) {
       state.exporting = false;
       btnExport.disabled = false;
@@ -1398,11 +1431,11 @@
       if (e.data && e.data.size > 0) chunks.push(e.data);
     });
     recorder.addEventListener('stop', () => {
-      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+      const blob = new Blob(chunks, { type: fmt.mimeType || (fmt.ext === 'mp4' ? 'video/mp4' : 'video/webm') });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `lossy-launch-trailer-${state.lang}-${state.aspect.replace(':', 'x')}.webm`;
+      a.download = `lossy-launch-trailer-${state.lang}-${state.aspect.replace(':', 'x')}.${fmt.ext}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1489,7 +1522,7 @@
       if (file) applyCustomFile(slot, file);
     });
   });
-  btnExport.addEventListener('click', exportWebm);
+  btnExport.addEventListener('click', exportVideo);
   window.addEventListener('keydown', (e) => {
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     if (e.code === 'Space') { e.preventDefault(); state.playing ? pause() : play(); }
