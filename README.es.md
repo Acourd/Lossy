@@ -18,7 +18,7 @@
 Lossy guarda tus conversaciones de **ChatGPT, Gemini y Claude** en tu navegador, las organiza en proyectos y prepara el contexto que necesitas para seguir en otro lugar. Cada exportación incluye enlaces a su origen y un recibo de integridad, así que siempre sabes qué llevaste contigo.
 
 <p align="center">
-  <img src="docs/showcase-es-v3.png" alt="Lossy Crystal Obsidian: popup de captura, biblioteca y Estudio de Documentos" width="100%">
+  <img src="docs/trailer-es-v3.webp" alt="Tráiler de Lossy Crystal Obsidian (vista previa animada): popup de captura, biblioteca, Estudio de Documentos e integridad offline" width="100%">
 </p>
 
 ## Qué puedes hacer
