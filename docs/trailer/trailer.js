@@ -1,15 +1,20 @@
 /*
- * Lossy Crystal Obsidian Motion Trailer Engine
- * 60 fps deterministic Canvas2D renderer + WebAudio glass synthesizer + MediaRecorder .webm exporter.
- * Zero external dependencies · CSP strict (no eval, no inline handlers).
+ * Lossy Launch Trailer Engine v2 — Linear / Raycast / Apple Precision Grammar
+ * - Default language: EN (Reddit-ready) with real 2x HiDPI English screenshots.
+ * - ZERO Ken Burns zoom / magnification: screenshots render locked at 1.0x crisp scale.
+ * - Choreography: masked baseline typography, split-screen feature spotlight, animated
+ *   cursor click beats, razor diagonal dark->light wipe, 2.5D multi-surface stack climax,
+ *   and tactile WebAudio micro-clicks / filtered sweep / Cmaj9 resolution sting.
+ * Zero external dependencies · Strict CSP (no eval, no inline handlers).
  */
 (function () {
   'use strict';
 
-  const DURATION = 24.0;
+  const DURATION = 22.0;
   const FPS = 60;
+  const DISP_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif';
+  const MONO_FONT = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
 
-  // Crystal Obsidian viscous & precision curves
   function cubicBezier(x1, y1, x2, y2) {
     return function (t) {
       if (t <= 0) return 0;
@@ -27,128 +32,158 @@
     };
   }
 
-  const easeCrystal = cubicBezier(0.22, 1, 0.36, 1);
-  const easePrecision = cubicBezier(0.16, 1, 0.3, 1);
-  const easeInOut = cubicBezier(0.42, 0, 0.18, 1);
+  // Snappy Linear/Raycast easing + viscous Apple precision settle
+  const easeSnap = cubicBezier(0.16, 1, 0.3, 1);
+  const easeViscous = cubicBezier(0.22, 1, 0.36, 1);
+  const easeOutExit = cubicBezier(0.6, 0, 0.8, 0.2);
 
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const seg = (t, a, b) => clamp01((t - a) / (b - a));
   const lerp = (a, b, p) => a + (b - a) * p;
 
   const COPY = {
-    es: {
-      studioSub: 'Motion Trailer',
-      capturesBtn: 'Capturas',
-      exportBtn: 'Exportar .webm',
-      exporting: 'Renderizando 60 fps…',
-      drawerTitle: 'Capturas reales del producto',
-      drawerHint: 'Usa las capturas 2× HiDPI del repositorio o arrastra nuevas imágenes PNG/WebP para probarlas al instante sin tocar código.',
-      resetBtn: 'Restaurar originales',
-      slotPopupDark: 'Popup oscuro',
-      slotPopupLight: 'Popup claro',
-      slotWorkspace: 'Biblioteca',
-      slotDocuments: 'Estudio de Documentos',
-      customTag: 'Personalizada',
-      assetFallback: 'No se pudieron cargar capturas desde esta ruta. Ábrelo con un servidor local o usa el botón Capturas.',
-      exportUnsupported: 'Tu navegador no soporta MediaRecorder .webm.',
-      acts: [
-        { id: 'intro', label: '01 · INTRO', start: 0.0, end: 2.6 },
-        { id: 'platforms', label: '02 · ORIGEN', start: 2.6, end: 4.8 },
-        { id: 'popup', label: '03 · CAPTURA', start: 4.8, end: 8.2 },
-        { id: 'theme', label: '04 · TEMAS', start: 8.2, end: 11.4 },
-        { id: 'library', label: '05 · BIBLIOTECA', start: 11.4, end: 15.2 },
-        { id: 'studio', label: '06 · ESTUDIO', start: 15.2, end: 19.0 },
-        { id: 'integrity', label: '07 · INTEGRIDAD', start: 19.0, end: 21.4 },
-        { id: 'outro', label: '08 · LOSSY', start: 21.4, end: 24.0 }
-      ],
-      act0Eyebrow: 'PRESENTAMOS',
-      act0Title: 'Cada conversación.',
-      act0Accent: 'Tuya.',
-      act1Eyebrow: 'UN SOLO ESPACIO LOCAL',
-      act1Title: 'ChatGPT · Gemini · Claude',
-      act1Sub: 'Sin cambiar tu flujo diario',
-      act2Eyebrow: 'CAPTURA EN UN CLIC',
-      act2Title: 'Conserva mensajes, tablas y código',
-      act3Eyebrow: 'CRYSTAL OBSIDIAN',
-      act3Title: 'Oscuro y claro. Un solo toque.',
-      act4Eyebrow: 'BIBLIOTECA LOCAL',
-      act4Title: 'Organiza cada proyecto',
-      act5Eyebrow: 'ESTUDIO DE DOCUMENTOS',
-      act5Title: 'PDF, DOCX y ZIP sin servidor',
-      act6Eyebrow: 'RECIBO DE INTEGRIDAD',
-      act6Title: 'Sin servidores. Sin cuentas.',
-      act6Sub: 'VERIFICADO · SHA-256 · 0 BACKEND',
-      act7Sub: 'Portabilidad local-first de contexto IA',
-      act7Pill: 'Código abierto · MIT'
-    },
     en: {
-      studioSub: 'Motion Trailer',
+      studioSub: 'Launch Trailer',
       capturesBtn: 'Captures',
       exportBtn: 'Export .webm',
       exporting: 'Rendering 60 fps…',
       drawerTitle: 'Real product captures',
-      drawerHint: 'Uses the 2× HiDPI repo screenshots by default, or drop new PNG/WebP images to preview instantly without touching code.',
+      drawerHint: 'Uses the 2× HiDPI repo screenshots for the selected language, or drop new PNG/WebP files to swap them instantly without editing code.',
       resetBtn: 'Reset defaults',
       slotPopupDark: 'Dark popup',
       slotPopupLight: 'Light popup',
       slotWorkspace: 'Library',
       slotDocuments: 'Document Studio',
       customTag: 'Custom',
-      assetFallback: 'Captures could not load from this path. Open via a local HTTP server or drop them in Captures.',
+      assetFallback: 'Captures could not load from this path. Serve locally over HTTP or drop images in Captures.',
       exportUnsupported: 'Your browser does not support MediaRecorder .webm.',
       acts: [
-        { id: 'intro', label: '01 · INTRO', start: 0.0, end: 2.6 },
-        { id: 'platforms', label: '02 · SOURCE', start: 2.6, end: 4.8 },
-        { id: 'popup', label: '03 · CAPTURE', start: 4.8, end: 8.2 },
-        { id: 'theme', label: '04 · THEMES', start: 8.2, end: 11.4 },
-        { id: 'library', label: '05 · LIBRARY', start: 11.4, end: 15.2 },
-        { id: 'studio', label: '06 · STUDIO', start: 15.2, end: 19.0 },
-        { id: 'integrity', label: '07 · INTEGRITY', start: 19.0, end: 21.4 },
-        { id: 'outro', label: '08 · LOSSY', start: 21.4, end: 24.0 }
+        { id: 'hook', label: '01 · HOOK', start: 0.0, end: 2.1 },
+        { id: 'capture', label: '02 · CAPTURE', start: 2.1, end: 5.0 },
+        { id: 'themes', label: '03 · THEMES', start: 5.0, end: 7.7 },
+        { id: 'library', label: '04 · LIBRARY', start: 7.7, end: 11.4 },
+        { id: 'studio', label: '05 · STUDIO', start: 11.4, end: 15.0 },
+        { id: 'stack', label: '06 · SYSTEM', start: 15.0, end: 17.5 },
+        { id: 'trust', label: '07 · PRIVACY', start: 17.5, end: 19.6 },
+        { id: 'lockup', label: '08 · LOSSY', start: 19.6, end: 22.0 }
       ],
-      act0Eyebrow: 'INTRODUCING',
-      act0Title: 'Every conversation.',
-      act0Accent: 'Yours.',
-      act1Eyebrow: 'ONE LOCAL SPACE',
-      act1Title: 'ChatGPT · Gemini · Claude',
-      act1Sub: 'Right inside your browser',
-      act2Eyebrow: 'ONE-CLICK CAPTURE',
-      act2Title: 'Keep messages, tables & code',
-      act3Eyebrow: 'CRYSTAL OBSIDIAN',
-      act3Title: 'Dark and light. Perfectly sharp.',
-      act4Eyebrow: 'LOCAL LIBRARY',
-      act4Title: 'Organize every project',
-      act5Eyebrow: 'DOCUMENT STUDIO',
-      act5Title: 'Offline PDF, DOCX & ZIP',
-      act6Eyebrow: 'INTEGRITY RECEIPT',
-      act6Title: 'No servers. No accounts.',
-      act6Sub: 'VERIFIED · SHA-256 · 0 BACKEND',
-      act7Sub: 'Local-first AI context portability',
-      act7Pill: 'Open source · MIT'
+      hookWords: ['ChatGPT.', 'Gemini.', 'Claude.'],
+      hookSub: 'One local space. Yours.',
+      capEyebrow: '01 / CAPTURE',
+      capLines: ['Save once.', 'Keep every', 'table & code block.'],
+      capHint: 'MD · PDF · DOCX · HTML · Offline',
+      themeEyebrow: '02 / CRYSTAL OBSIDIAN',
+      themeTitle: 'Dark & Light.',
+      themeSub: 'Auto-synced across every view.',
+      libEyebrow: '03 / LIBRARY & PROJECTS',
+      libTitle: 'Pick up where you stopped.',
+      libPills: ['Projects', 'Local search', 'Clips'],
+      studioEyebrow: '04 / DOCUMENT STUDIO',
+      studioTitle: 'Real offline PDF. Zero server.',
+      studioTag: 'Honest partial-capture notice',
+      stackEyebrow: 'ALL IN YOUR BROWSER',
+      stackTitle: 'Three views. One vault.',
+      trustStats: [
+        { big: '0', label: 'BACKEND SERVERS' },
+        { big: '0', label: 'TELEMETRY' },
+        { big: 'SHA-256', label: 'INTEGRITY RECEIPTS' }
+      ],
+      trustSub: 'Your conversations never leave your machine.',
+      lockSub: 'Local-first AI context portability',
+      lockPill: 'Open source · MIT'
+    },
+    es: {
+      studioSub: 'Launch Trailer',
+      capturesBtn: 'Capturas',
+      exportBtn: 'Exportar .webm',
+      exporting: 'Renderizando 60 fps…',
+      drawerTitle: 'Capturas reales del producto',
+      drawerHint: 'Usa las capturas 2× HiDPI del repositorio para el idioma activo, o arrastra PNG/WebP nuevos para probarlos sin editar código.',
+      resetBtn: 'Restaurar originales',
+      slotPopupDark: 'Popup oscuro',
+      slotPopupLight: 'Popup claro',
+      slotWorkspace: 'Biblioteca',
+      slotDocuments: 'Estudio de Documentos',
+      customTag: 'Personalizada',
+      assetFallback: 'No se pudieron cargar capturas desde esta ruta. Ábrelo con un servidor HTTP local o usa el botón Capturas.',
+      exportUnsupported: 'Tu navegador no soporta MediaRecorder .webm.',
+      acts: [
+        { id: 'hook', label: '01 · INTRO', start: 0.0, end: 2.1 },
+        { id: 'capture', label: '02 · CAPTURA', start: 2.1, end: 5.0 },
+        { id: 'themes', label: '03 · TEMAS', start: 5.0, end: 7.7 },
+        { id: 'library', label: '04 · BIBLIOTECA', start: 7.7, end: 11.4 },
+        { id: 'studio', label: '05 · ESTUDIO', start: 11.4, end: 15.0 },
+        { id: 'stack', label: '06 · SISTEMA', start: 15.0, end: 17.5 },
+        { id: 'trust', label: '07 · PRIVACIDAD', start: 17.5, end: 19.6 },
+        { id: 'lockup', label: '08 · LOSSY', start: 19.6, end: 22.0 }
+      ],
+      hookWords: ['ChatGPT.', 'Gemini.', 'Claude.'],
+      hookSub: 'Un solo espacio local. Tuyo.',
+      capEyebrow: '01 / CAPTURA',
+      capLines: ['Guarda una vez.', 'Conserva tablas', 'y bloques de código.'],
+      capHint: 'MD · PDF · DOCX · HTML · Offline',
+      themeEyebrow: '02 / CRYSTAL OBSIDIAN',
+      themeTitle: 'Oscuro y claro.',
+      themeSub: 'Sincronizado en cada vista.',
+      libEyebrow: '03 / BIBLIOTECA Y PROYECTOS',
+      libTitle: 'Retoma justo donde quedaste.',
+      libPills: ['Proyectos', 'Búsqueda local', 'Clips'],
+      studioEyebrow: '04 / ESTUDIO DE DOCUMENTOS',
+      studioTitle: 'PDF real sin servidor.',
+      studioTag: 'Aviso honesto de captura parcial',
+      stackEyebrow: 'TODO EN TU NAVEGADOR',
+      stackTitle: 'Tres vistas. Una bóveda.',
+      trustStats: [
+        { big: '0', label: 'SERVIDORES EXTERNOS' },
+        { big: '0', label: 'TELEMETRÍA' },
+        { big: 'SHA-256', label: 'RECIBOS DE INTEGRIDAD' }
+      ],
+      trustSub: 'Tus conversaciones nunca salen de tu equipo.',
+      lockSub: 'Portabilidad local-first de contexto IA',
+      lockPill: 'Código abierto · MIT'
     }
   };
 
-  // Ambient dust particles (deterministic, zero flicker)
-  const PARTICLES = Array.from({ length: 34 }, (_, i) => {
-    const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-    const f1 = s - Math.floor(s);
-    const s2 = Math.sin(i * 269.5 + 183.3) * 43758.5453;
-    const f2 = s2 - Math.floor(s2);
-    const s3 = Math.sin(i * 419.2 + 71.9) * 43758.5453;
-    const f3 = s3 - Math.floor(s3);
-    return { x: f1, y: f2, r: 0.7 + f3 * 1.9, speed: 0.008 + f3 * 0.016, alpha: 0.08 + f2 * 0.16 };
-  });
+  // Discrete frame-accurate audio cue schedule (seconds)
+  const AUDIO_CUES = [
+    { t: 0.05, type: 'sub', freq: 58 },
+    { t: 0.08, type: 'tick', freq: 2400 },
+    { t: 0.38, type: 'tick', freq: 2700 },
+    { t: 0.68, type: 'tick', freq: 3100 },
+    { t: 1.08, type: 'chime', freq: 587.33 },
+    { t: 2.15, type: 'sub', freq: 65.41 },
+    { t: 3.18, type: 'click' }, // cursor clicks "Update capture"
+    { t: 3.95, type: 'tick', freq: 2600 },
+    { t: 5.05, type: 'sub', freq: 62 },
+    { t: 5.55, type: 'sweep' }, // diagonal blade dark->light
+    { t: 6.55, type: 'chime', freq: 783.99 },
+    { t: 7.75, type: 'sub', freq: 55 },
+    { t: 8.55, type: 'tick', freq: 2200 },
+    { t: 9.25, type: 'tick', freq: 2550 },
+    { t: 9.95, type: 'tick', freq: 2950 },
+    { t: 11.45, type: 'sub', freq: 65.41 },
+    { t: 12.60, type: 'tick', freq: 2400 },
+    { t: 13.78, type: 'click' }, // cursor clicks "Save PDF"
+    { t: 15.05, type: 'sub', freq: 58 },
+    { t: 15.22, type: 'tick', freq: 2300 },
+    { t: 15.42, type: 'tick', freq: 2700 },
+    { t: 15.62, type: 'tick', freq: 3200 },
+    { t: 17.55, type: 'tick', freq: 2200 },
+    { t: 17.95, type: 'tick', freq: 2600 },
+    { t: 18.35, type: 'tick', freq: 3000 },
+    { t: 19.65, type: 'lockup' }
+  ];
 
-  // State
+  // State — ENGLISH DEFAULT (Reddit-ready)
   const state = {
-    lang: 'es',
+    lang: 'en',
     aspect: '16:9',
     t: 0,
     playing: false,
     soundOn: true,
     exporting: false,
     lastFrameTs: 0,
-    lastTriggeredAct: -1,
+    firedCueMask: new Set(),
     customUrls: {},
     images: { popupDark: null, popupLight: null, workspace: null, documents: null }
   };
@@ -172,26 +207,25 @@
   const iconSoundOff = document.getElementById('icon-sound-off');
   const btnAspect16 = document.getElementById('btn-aspect-16x9');
   const btnAspect9 = document.getElementById('btn-aspect-9x16');
-  const btnLangEs = document.getElementById('btn-lang-es');
   const btnLangEn = document.getElementById('btn-lang-en');
+  const btnLangEs = document.getElementById('btn-lang-es');
   const btnToggleCaptures = document.getElementById('btn-toggle-captures');
   const capturesDrawer = document.getElementById('captures-drawer');
   const btnResetCaptures = document.getElementById('btn-reset-captures');
   const btnExport = document.getElementById('btn-export-webm');
-  const exportLabel = document.getElementById('export-label');
   const exportOverlay = document.getElementById('export-overlay');
   const exportStatusText = document.getElementById('export-status-text');
   const exportPct = document.getElementById('export-pct');
   const exportBarFill = document.getElementById('export-bar-fill');
 
   // ---------------------------------------------------------------------------
-  // WebAudio Crystal Obsidian Harmonic Synthesizer
+  // WebAudio Tactile Sound Engine (Linear / Raycast style)
   // ---------------------------------------------------------------------------
   const audio = {
     ctx: null,
     master: null,
-    reverb: null,
     mediaDest: null,
+    noiseBuf: null,
     ensure() {
       if (this.ctx) {
         if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
@@ -201,117 +235,140 @@
       if (!AC) return false;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = state.soundOn ? 0.72 : 0;
+      this.master.gain.value = state.soundOn ? 0.8 : 0;
 
-      // Soft convolution reverb tail (synthetic glass hall)
-      const len = Math.floor(this.ctx.sampleRate * 1.9);
-      const impulse = this.ctx.createBuffer(2, len, this.ctx.sampleRate);
+      // Short crisp room tail
+      const len = Math.floor(this.ctx.sampleRate * 1.1);
+      const ir = this.ctx.createBuffer(2, len, this.ctx.sampleRate);
       for (let ch = 0; ch < 2; ch++) {
-        const d = impulse.getChannelData(ch);
+        const d = ir.getChannelData(ch);
         for (let i = 0; i < len; i++) {
-          const env = Math.pow(1 - i / len, 2.8);
-          d[i] = (Math.sin(i * 0.017 + ch) * 0.15 + (Math.random() * 2 - 1) * 0.85) * env * 0.35;
+          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.6) * 0.25;
         }
       }
-      this.reverb = this.ctx.createConvolver();
-      this.reverb.buffer = impulse;
+      const conv = this.ctx.createConvolver();
+      conv.buffer = ir;
       const wet = this.ctx.createGain();
-      wet.gain.value = 0.42;
+      wet.gain.value = 0.28;
       const dry = this.ctx.createGain();
-      dry.gain.value = 0.78;
+      dry.gain.value = 0.86;
 
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 2600;
-      lp.Q.value = 0.6;
-
-      this.master.connect(lp);
-      lp.connect(dry);
-      lp.connect(this.reverb);
-      this.reverb.connect(wet);
+      this.master.connect(dry);
+      this.master.connect(conv);
+      conv.connect(wet);
 
       this.mediaDest = this.ctx.createMediaStreamDestination();
       dry.connect(this.ctx.destination);
       wet.connect(this.ctx.destination);
       dry.connect(this.mediaDest);
       wet.connect(this.mediaDest);
+
+      // Cached noise burst for ticks & sweep
+      const nLen = Math.floor(this.ctx.sampleRate * 1.2);
+      this.noiseBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+      const nd = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
       return true;
     },
     setMuted(muted) {
       if (this.master && this.ctx) {
-        this.master.gain.setTargetAtTime(muted ? 0 : 0.72, this.ctx.currentTime, 0.04);
+        this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
       }
     },
-    tone(freq, startOffset, dur, gainPeak, type = 'sine') {
-      if (!this.ensure()) return;
-      const now = this.ctx.currentTime + startOffset;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(gainPeak, now + Math.min(0.22, dur * 0.25));
-      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      osc.connect(g);
-      g.connect(this.master);
-      osc.start(now);
-      osc.stop(now + dur + 0.05);
-    },
-    glassChime(freq, gainPeak = 0.085) {
-      this.tone(freq, 0, 1.35, gainPeak, 'sine');
-      this.tone(freq * 2.002, 0.01, 0.9, gainPeak * 0.28, 'triangle');
-    },
-    triggerAct(actIndex) {
+    fire(cue) {
       if (!state.soundOn && !state.exporting) return;
       if (!this.ensure()) return;
-      switch (actIndex) {
-        case 0: // Opening glass chord (C3-G3-D4-E4)
-          this.tone(130.81, 0.0, 2.8, 0.12, 'sine');
-          this.tone(196.00, 0.08, 2.5, 0.075, 'triangle');
-          this.tone(293.66, 0.18, 2.2, 0.055, 'sine');
-          this.glassChime(587.33, 0.055);
-          break;
-        case 1:
-          this.glassChime(440.00, 0.06);
-          break;
-        case 2: // Capture stage swell
-          this.tone(146.83, 0.0, 3.0, 0.09, 'sine');
-          this.glassChime(523.25, 0.07);
-          break;
-        case 3: // Light/Dark wipe crystal sweep
-          this.tone(220.00, 0.0, 2.6, 0.07, 'triangle');
-          this.glassChime(659.25, 0.065);
-          this.tone(987.77, 0.55, 1.4, 0.04, 'sine');
-          break;
-        case 4: // Library warm chord
-          this.tone(164.81, 0.0, 3.2, 0.095, 'sine');
-          this.tone(246.94, 0.1, 2.9, 0.06, 'triangle');
-          this.glassChime(493.88, 0.06);
-          break;
-        case 5: // Studio reveal
-          this.tone(130.81, 0.0, 3.2, 0.09, 'sine');
-          this.glassChime(587.33, 0.06);
-          break;
-        case 6: // SHA-256 integrity precision tick
-          this.tone(110.00, 0.0, 2.0, 0.1, 'sine');
-          this.tone(1318.51, 0.04, 0.25, 0.045, 'sine');
-          this.tone(1567.98, 0.38, 0.45, 0.035, 'sine');
-          break;
-        case 7: // Final crystalline lockup resolution (Cmaj9)
-          this.tone(130.81, 0.0, 2.6, 0.13, 'sine');
-          this.tone(196.00, 0.05, 2.5, 0.08, 'sine');
-          this.tone(246.94, 0.12, 2.4, 0.065, 'triangle');
-          this.tone(329.63, 0.20, 2.3, 0.06, 'sine');
-          this.glassChime(587.33, 0.065);
-          break;
-        default:
-          break;
+      const now = this.ctx.currentTime;
+
+      if (cue.type === 'tick') {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(cue.freq || 2600, now);
+        bp.Q.value = 3.2;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.11, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.024);
+        src.connect(bp); bp.connect(g); g.connect(this.master);
+        src.start(now); src.stop(now + 0.03);
+      } else if (cue.type === 'click') {
+        // Tactile dual-transient trackpad click
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(210, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.022);
+        g.gain.setValueAtTime(0.16, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+        osc.connect(g); g.connect(this.master);
+        osc.start(now); osc.stop(now + 0.04);
+        this.fire({ type: 'tick', freq: 3400 });
+      } else if (cue.type === 'sub') {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(cue.freq || 58, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(38, (cue.freq || 58) * 0.72), now + 0.35);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.17, now + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+        osc.connect(g); g.connect(this.master);
+        osc.start(now); osc.stop(now + 0.46);
+      } else if (cue.type === 'sweep') {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 1.6;
+        bp.frequency.setValueAtTime(260, now);
+        bp.frequency.exponentialRampToValueAtTime(2400, now + 0.55);
+        bp.frequency.exponentialRampToValueAtTime(620, now + 0.95);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.085, now + 0.32);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.0);
+        src.connect(bp); bp.connect(g); g.connect(this.master);
+        src.start(now); src.stop(now + 1.05);
+      } else if (cue.type === 'chime') {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(cue.freq || 587.33, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.065, now + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+        osc.connect(g); g.connect(this.master);
+        osc.start(now); osc.stop(now + 0.95);
+      } else if (cue.type === 'lockup') {
+        const chord = [130.81, 196.0, 246.94, 329.63, 587.33];
+        chord.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = idx === 2 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(f, now + idx * 0.035);
+          g.gain.setValueAtTime(0.0001, now + idx * 0.035);
+          g.gain.linearRampToValueAtTime(idx === 0 ? 0.14 : 0.06, now + idx * 0.035 + 0.06);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 2.15);
+          osc.connect(g); g.connect(this.master);
+          osc.start(now + idx * 0.035); osc.stop(now + 2.2);
+        });
       }
     }
   };
 
+  function processAudioCues(prevT, curT) {
+    if (curT < prevT) state.firedCueMask.clear();
+    AUDIO_CUES.forEach((cue, i) => {
+      if (!state.firedCueMask.has(i) && curT >= cue.t && curT - cue.t < 0.25) {
+        state.firedCueMask.add(i);
+        audio.fire(cue);
+      }
+    });
+  }
+
   // ---------------------------------------------------------------------------
-  // Image asset management (real 2x HiDPI repo PNGs + custom drop overrides)
+  // Real 2x HiDPI Assets (strictly language-separated)
   // ---------------------------------------------------------------------------
   const DEFAULT_PATHS = {
     popupDark: (lang) => `../screenshots/${lang}/popup.png`,
@@ -336,6 +393,10 @@
       const src = state.customUrls[key] || DEFAULT_PATHS[key](state.lang);
       const img = await loadImage(src);
       if (!img) missing++;
+      const slotEl = document.getElementById('state-' + key);
+      if (slotEl && !state.customUrls[key]) {
+        slotEl.textContent = `HiDPI 2× · ${state.lang.toUpperCase()}`;
+      }
       return [key, img];
     }));
     for (const [k, img] of loaded) state.images[k] = img;
@@ -353,15 +414,14 @@
     if (!file || !/^image\/(png|jpeg|webp)$/i.test(file.type)) return;
     const prev = state.customUrls[slot];
     if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
-    const url = URL.createObjectURL(file);
-    state.customUrls[slot] = url;
+    state.customUrls[slot] = URL.createObjectURL(file);
     const labelEl = document.getElementById('state-' + slot);
-    if (labelEl) labelEl.textContent = `${COPY[state.lang].customTag} · ${file.name.slice(0, 18)}`;
+    if (labelEl) labelEl.textContent = `${COPY[state.lang].customTag} · ${file.name.slice(0, 16)}`;
     reloadAssets();
   }
 
   // ---------------------------------------------------------------------------
-  // Canvas Drawing Primitives (Crystal Obsidian)
+  // Primitives (Crystal Obsidian · ZERO screenshot zooming)
   // ---------------------------------------------------------------------------
   function roundRectPath(c, x, y, w, h, r) {
     const rad = Math.min(r, w / 2, h / 2);
@@ -374,7 +434,35 @@
     c.closePath();
   }
 
-  // Exact crystalline Lossy "L" vector from extension/icons/logo-lossy.svg
+  // Masked baseline-clipped text line reveal (Linear / Apple signature)
+  function drawMaskedText(text, x, y, opts) {
+    const {
+      font,
+      color = '#f4f5f7',
+      align = 'left',
+      progress = 1,
+      size = 64,
+      fillStyle = null
+    } = opts;
+    const p = clamp01(progress);
+    if (p <= 0.005) return;
+    const boxTop = y - size * 1.08;
+    const boxH = size * 1.48;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, boxTop, ctx.canvas.width, boxH);
+    ctx.clip();
+    ctx.font = font;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = fillStyle || color;
+    ctx.globalAlpha = clamp01(p * 1.35);
+    const dy = (1 - easeSnap(p)) * size * 0.96;
+    ctx.fillText(text, x, y + dy);
+    ctx.restore();
+  }
+
+  // Exact Lossy crystalline "L" mark from extension/icons/logo-lossy.svg
   function drawLossyMark(c, cx, cy, size, sheenPhase = -1) {
     const s = size / 512;
     c.save();
@@ -390,40 +478,33 @@
     facetGrad.addColorStop(0, '#FFFFFF');
     facetGrad.addColorStop(1, '#C9CDD5');
 
-    // Stem
-    c.beginPath();
-    c.moveTo(132, 124);
-    c.arc(188, 124, 56, Math.PI, 0, false);
-    c.lineTo(244, 322);
-    c.lineTo(160, 384);
-    c.lineTo(132, 322);
-    c.closePath();
+    const drawShape = () => {
+      c.beginPath();
+      c.moveTo(132, 124);
+      c.arc(188, 124, 56, Math.PI, 0, false);
+      c.lineTo(244, 322);
+      c.lineTo(354, 322);
+      c.arc(354, 370, 48, -Math.PI / 2, Math.PI / 2, false);
+      c.lineTo(188, 418);
+      c.arc(188, 362, 56, Math.PI / 2, Math.PI, false);
+      c.lineTo(132, 322);
+      c.closePath();
+    };
+
+    drawShape();
     c.fillStyle = bodyGrad;
     c.fill();
 
-    // Foot
-    c.beginPath();
-    c.moveTo(160, 384);
-    c.lineTo(244, 322);
-    c.lineTo(354, 322);
-    c.arc(354, 370, 48, -Math.PI / 2, Math.PI / 2, false);
-    c.lineTo(188, 418);
-    c.arc(188, 362, 56, Math.PI / 2, Math.PI, false);
-    c.lineTo(132, 322);
-    c.closePath();
-    c.fillStyle = bodyGrad;
-    c.fill();
-
-    // Fold shadow
+    // Inner fold shadow
     c.beginPath();
     c.moveTo(160, 384);
     c.lineTo(244, 322);
     c.quadraticCurveTo(212, 354, 160, 384);
     c.closePath();
-    c.fillStyle = 'rgba(5, 5, 6, 0.45)';
+    c.fillStyle = 'rgba(5, 5, 6, 0.42)';
     c.fill();
 
-    // Facet
+    // Beveled facet
     c.beginPath();
     c.moveTo(132, 322);
     c.lineTo(160, 384);
@@ -433,23 +514,14 @@
     c.fillStyle = facetGrad;
     c.fill();
 
-    // Specular sweep across the L
     if (sheenPhase >= 0 && sheenPhase <= 1) {
       c.save();
-      c.beginPath();
-      c.moveTo(132, 124);
-      c.arc(188, 124, 56, Math.PI, 0, false);
-      c.lineTo(244, 322);
-      c.lineTo(354, 322);
-      c.arc(354, 370, 48, -Math.PI / 2, Math.PI / 2, false);
-      c.lineTo(188, 418);
-      c.arc(188, 362, 56, Math.PI / 2, Math.PI, false);
-      c.closePath();
+      drawShape();
       c.clip();
       const sx = lerp(-120, 560, sheenPhase);
-      const sg = c.createLinearGradient(sx - 90, 0, sx + 90, 120);
+      const sg = c.createLinearGradient(sx - 80, 0, sx + 80, 120);
       sg.addColorStop(0, 'rgba(255,255,255,0)');
-      sg.addColorStop(0.5, 'rgba(255,255,255,0.62)');
+      sg.addColorStop(0.5, 'rgba(255,255,255,0.68)');
       sg.addColorStop(1, 'rgba(255,255,255,0)');
       c.fillStyle = sg;
       c.fillRect(0, 0, 512, 512);
@@ -458,189 +530,15 @@
     c.restore();
   }
 
-  function drawObsidianBackdrop(w, h, t) {
-    const base = ctx.createLinearGradient(0, 0, w * 0.6, h);
-    base.addColorStop(0, '#050508');
-    base.addColorStop(0.5, '#0b0c10');
-    base.addColorStop(1, '#030305');
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle moving caustic glow
-    const gx1 = w * (0.22 + Math.sin(t * 0.35) * 0.06);
-    const gy1 = h * (0.20 + Math.cos(t * 0.28) * 0.05);
-    const rad1 = Math.max(w, h) * 0.56;
-    const g1 = ctx.createRadialGradient(gx1, gy1, 0, gx1, gy1, rad1);
-    g1.addColorStop(0, 'rgba(255, 255, 255, 0.095)');
-    g1.addColorStop(0.45, 'rgba(195, 204, 220, 0.032)');
-    g1.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, w, h);
-
-    const gx2 = w * (0.82 - Math.sin(t * 0.26) * 0.05);
-    const gy2 = h * (0.84 - Math.cos(t * 0.31) * 0.04);
-    const rad2 = Math.max(w, h) * 0.48;
-    const g2 = ctx.createRadialGradient(gx2, gy2, 0, gx2, gy2, rad2);
-    g2.addColorStop(0, 'rgba(180, 190, 210, 0.075)');
-    g2.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, w, h);
-
-    // Architectural subtle grid masked to center
-    const step = Math.round(Math.min(w, h) * 0.085);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.028)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = step; x < w; x += step) {
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, h);
-    }
-    for (let y = step; y < h; y += step) {
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(w, y + 0.5);
-    }
-    ctx.stroke();
-    ctx.restore();
-
-    // Soft dust motes
-    ctx.save();
-    for (const p of PARTICLES) {
-      const px = ((p.x + t * p.speed * 0.35) % 1) * w;
-      const py = ((p.y - t * p.speed * 0.5 + 10) % 1) * h;
-      ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha * 0.55})`;
-      ctx.beginPath();
-      ctx.arc(px, py, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // Gentle vignette
-    const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.32, w / 2, h / 2, Math.max(w, h) * 0.78);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.48)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  function drawEyebrow(text, x, y, size, alpha) {
-    if (alpha <= 0.01) return;
-    ctx.save();
-    ctx.globalAlpha = clamp01(alpha);
-    ctx.font = `600 ${Math.round(size)}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace'}`;
-    ctx.fillStyle = '#a3a8b5';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const spaced = text.toUpperCase().split('').join('\u200A');
-    ctx.fillText(spaced, x, y);
-    ctx.restore();
-  }
-
-  function drawCaptionBar(eyebrow, title, w, h, vertical, alpha, yOffset = 0) {
-    if (alpha <= 0.01) return;
-    const cx = w / 2;
-    const y = vertical ? h * 0.875 + yOffset : h * 0.905 + yOffset;
-    ctx.save();
-    ctx.globalAlpha = clamp01(alpha);
-    const monoFont = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
-    const dispFont = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif';
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `600 ${vertical ? 22 : 17}px ${monoFont}`;
-    ctx.fillStyle = '#9ca2b0';
-    ctx.fillText(eyebrow.toUpperCase(), cx, y - (vertical ? 34 : 26));
-
-    ctx.font = `300 ${vertical ? 42 : 34}px ${dispFont}`;
-    ctx.fillStyle = '#f4f5f7';
-    ctx.fillText(title, cx, y + (vertical ? 12 : 10));
-    ctx.restore();
-  }
-
-  function drawFramedImage(img, frameX, frameY, frameW, frameH, opts = {}) {
-    const {
-      radius = 28,
-      scale = 1,
-      panX = 0,
-      panY = 0,
-      cover = false,
-      sheen = -1,
-      alpha = 1
-    } = opts;
-    if (alpha <= 0.01) return;
-
-    ctx.save();
-    ctx.globalAlpha = clamp01(alpha);
-
-    // Ambient drop shadow
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
-    ctx.shadowBlur = 72;
-    ctx.shadowOffsetY = 28;
-    roundRectPath(ctx, frameX, frameY, frameW, frameH, radius);
-    ctx.fillStyle = '#07080b';
-    ctx.fill();
-    ctx.restore();
-
-    // Clip and render image
-    ctx.save();
-    roundRectPath(ctx, frameX, frameY, frameW, frameH, radius);
-    ctx.clip();
-
-    if (img && img.naturalWidth > 0) {
-      const iw = img.naturalWidth;
-      const ih = img.naturalHeight;
-      const ratio = cover
-        ? Math.max(frameW / iw, frameH / ih) * scale
-        : Math.min(frameW / iw, frameH / ih) * scale;
-      const dw = iw * ratio;
-      const dh = ih * ratio;
-      const maxShiftX = Math.max(0, (dw - frameW) / 2);
-      const maxShiftY = Math.max(0, (dh - frameH) / 2);
-      const dx = frameX + (frameW - dw) / 2 - maxShiftX * panX;
-      const dy = frameY + (frameH - dh) / 2 - maxShiftY * panY;
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, dx, dy, dw, dh);
-    } else {
-      ctx.fillStyle = '#111216';
-      ctx.fillRect(frameX, frameY, frameW, frameH);
-    }
-
-    // Diagonal glass sheen sweep
-    if (sheen >= 0 && sheen <= 1) {
-      const sx = lerp(frameX - frameW * 0.45, frameX + frameW * 1.45, sheen);
-      const sg = ctx.createLinearGradient(sx - frameW * 0.22, frameY, sx + frameW * 0.22, frameY + frameH * 0.35);
-      sg.addColorStop(0, 'rgba(255,255,255,0)');
-      sg.addColorStop(0.5, 'rgba(255,255,255,0.14)');
-      sg.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = sg;
-      ctx.fillRect(frameX, frameY, frameW, frameH);
-    }
-    ctx.restore();
-
-    // Specular rim border
-    roundRectPath(ctx, frameX, frameY, frameW, frameH, radius);
-    const borderGrad = ctx.createLinearGradient(frameX, frameY, frameX, frameY + frameH);
-    borderGrad.addColorStop(0, 'rgba(255, 255, 255, 0.38)');
-    borderGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.14)');
-    borderGrad.addColorStop(1, 'rgba(255, 255, 255, 0.08)');
-    ctx.strokeStyle = borderGrad;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
   function drawGlassSquircle(cx, cy, size, radius, alpha, sheen = -1) {
     ctx.save();
     ctx.globalAlpha = clamp01(alpha);
     const x = cx - size / 2;
     const y = cy - size / 2;
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
-    ctx.shadowBlur = 64;
-    ctx.shadowOffsetY = 22;
+    ctx.shadowColor = 'rgba(0,0,0,0.85)';
+    ctx.shadowBlur = 70;
+    ctx.shadowOffsetY = 24;
     roundRectPath(ctx, x, y, size, size, radius);
     const bg = ctx.createLinearGradient(x, y, x + size, y + size);
     bg.addColorStop(0, 'rgba(255,255,255,0.14)');
@@ -652,7 +550,7 @@
 
     roundRectPath(ctx, x, y, size, size, radius);
     const rim = ctx.createLinearGradient(x, y, x, y + size);
-    rim.addColorStop(0, 'rgba(255,255,255,0.42)');
+    rim.addColorStop(0, 'rgba(255,255,255,0.44)');
     rim.addColorStop(1, 'rgba(255,255,255,0.10)');
     ctx.strokeStyle = rim;
     ctx.lineWidth = 2;
@@ -662,8 +560,209 @@
     ctx.restore();
   }
 
+  // Architectural blueprint backdrop (Linear signature)
+  function drawBackdrop(w, h, t) {
+    const bg = ctx.createLinearGradient(0, 0, w * 0.45, h);
+    bg.addColorStop(0, '#040406');
+    bg.addColorStop(0.5, '#090a0e');
+    bg.addColorStop(1, '#020204');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle cool platinum radial aura shifting gently with scene
+    const ax = w * (0.28 + Math.sin(t * 0.25) * 0.14);
+    const ay = h * (0.24 + Math.cos(t * 0.20) * 0.10);
+    const rg = ctx.createRadialGradient(ax, ay, 0, ax, ay, Math.max(w, h) * 0.52);
+    rg.addColorStop(0, 'rgba(255,255,255,0.08)');
+    rg.addColorStop(0.5, 'rgba(180,192,212,0.025)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Blueprint hairlines
+    const step = Math.round(Math.min(w, h) * 0.08);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.032)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = step; x < w; x += step) {
+      ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h);
+    }
+    for (let y = step; y < h; y += step) {
+      ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5);
+    }
+    ctx.stroke();
+
+    // Subtle crosshair coordinate dots at major intersections
+    ctx.fillStyle = 'rgba(255,255,255,0.09)';
+    for (let x = step * 2; x < w; x += step * 2) {
+      for (let y = step * 2; y < h; y += step * 2) {
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+      }
+    }
+    ctx.restore();
+
+    // Soft vignette
+    const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.max(w, h) * 0.78);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.46)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // LOCK-OFF crisp image card (ZERO zoom/magnification unless cover pan is needed in 9:16!)
+  function drawLockedFrame(img, fx, fy, fw, fh, opts = {}) {
+    const {
+      radius = 22,
+      alpha = 1,
+      sheen = -1,
+      cover = false,
+      panX = 0,
+      shadowBlur = 72
+    } = opts;
+    if (alpha <= 0.01) return;
+
+    ctx.save();
+    ctx.globalAlpha = clamp01(alpha);
+
+    // Ambient occlusion + elevation shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.82)';
+    ctx.shadowBlur = shadowBlur;
+    ctx.shadowOffsetY = 26;
+    roundRectPath(ctx, fx, fy, fw, fh, radius);
+    ctx.fillStyle = '#07080b';
+    ctx.fill();
+    ctx.restore();
+
+    // Locked 1.0x image render
+    ctx.save();
+    roundRectPath(ctx, fx, fy, fw, fh, radius);
+    ctx.clip();
+    if (img && img.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      if (cover) {
+        const ratio = Math.max(fw / img.naturalWidth, fh / img.naturalHeight);
+        const dw = img.naturalWidth * ratio;
+        const dh = img.naturalHeight * ratio;
+        const maxShiftX = Math.max(0, (dw - fw) / 2);
+        ctx.drawImage(img, fx + (fw - dw) / 2 - maxShiftX * panX, fy + (fh - dh) / 2, dw, dh);
+      } else {
+        ctx.drawImage(img, fx, fy, fw, fh);
+      }
+    } else {
+      ctx.fillStyle = '#101116';
+      ctx.fillRect(fx, fy, fw, fh);
+    }
+
+    // Specular edge sheen pass
+    if (sheen >= 0 && sheen <= 1) {
+      const sx = lerp(fx - fw * 0.4, fx + fw * 1.4, sheen);
+      const sg = ctx.createLinearGradient(sx - fw * 0.16, fy, sx + fw * 0.16, fy + fh * 0.25);
+      sg.addColorStop(0, 'rgba(255,255,255,0)');
+      sg.addColorStop(0.5, 'rgba(255,255,255,0.12)');
+      sg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(fx, fy, fw, fh);
+    }
+    ctx.restore();
+
+    // Top specular glass rim border
+    roundRectPath(ctx, fx, fy, fw, fh, radius);
+    const rim = ctx.createLinearGradient(fx, fy, fx, fy + fh);
+    rim.addColorStop(0, 'rgba(255,255,255,0.42)');
+    rim.addColorStop(0.32, 'rgba(255,255,255,0.15)');
+    rim.addColorStop(1, 'rgba(255,255,255,0.08)');
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Crisp glowing focus bracket highlighting a REAL element inside a locked screenshot
+  function drawSpotlightBox(x, y, w, h, alpha, radius = 14) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.shadowColor = 'rgba(255,255,255,0.6)';
+    ctx.shadowBlur = 18;
+    roundRectPath(ctx, x, y, w, h, radius);
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Subtle interior tint
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.045)';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Minimal macOS/Linear precision cursor + optional click ripple
+  function drawCursor(x, y, alpha, clickProgress = -1) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = clamp01(alpha);
+
+    if (clickProgress >= 0 && clickProgress <= 1) {
+      const rp = easeSnap(clickProgress);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,255,255,${(1 - rp) * 0.85})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y, 8 + rp * 44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.translate(x, y);
+    const scale = clickProgress >= 0 && clickProgress < 0.28 ? 0.86 : 1;
+    ctx.scale(scale, scale);
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 32);
+    ctx.lineTo(8, 25);
+    ctx.lineTo(14, 37);
+    ctx.lineTo(19, 34);
+    ctx.lineTo(13, 22);
+    ctx.lineTo(23, 22);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#090a0e';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPill(text, cx, cy, alpha, fontSize = 18, active = false) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.font = `600 ${fontSize}px ${MONO_FONT}`;
+    const tw = ctx.measureText(text).width;
+    const pw = tw + 34;
+    const ph = fontSize + 24;
+    roundRectPath(ctx, cx - pw / 2, cy - ph / 2, pw, ph, 999);
+    ctx.fillStyle = active ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.065)';
+    ctx.fill();
+    ctx.strokeStyle = active ? '#ffffff' : 'rgba(255,255,255,0.20)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = active ? '#090a0e' : '#e4e7ef';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, cy + 1);
+    ctx.restore();
+  }
+
   // ---------------------------------------------------------------------------
-  // 8 Cinematic Acts (Anti-PowerPoint: 1 clear hero focus per shot)
+  // 8 High-Craft Acts (22.0s · English default · ZERO Ken Burns zoom)
   // ---------------------------------------------------------------------------
   function renderFrame(t) {
     const vertical = state.aspect === '9:16';
@@ -675,296 +774,485 @@
     }
 
     const c = COPY[state.lang];
-    const dispFont = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif';
-    const monoFont = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
+    drawBackdrop(w, h, t);
 
-    drawObsidianBackdrop(w, h, t);
-
-    // ACT 0: Opening Title Card (0.0 – 2.6 s)
-    if (t < 2.9) {
-      const pIn = easeCrystal(seg(t, 0.0, 1.1));
-      const pOut = easeInOut(seg(t, 2.2, 2.8));
-      const alpha = pIn * (1 - pOut);
-      const lift = lerp(34, 0, pIn) - pOut * 18;
-      const logoSize = vertical ? 210 : 176;
-      const cy = vertical ? h * 0.42 : h * 0.39;
-
-      // Soft caustic ring behind emblem
-      ctx.save();
-      ctx.globalAlpha = alpha * 0.35;
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(w / 2, cy + lift, logoSize * (0.68 + pIn * 0.14), 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      drawGlassSquircle(w / 2, cy + lift, logoSize * lerp(0.88, 1, pIn), logoSize * 0.24, alpha, seg(t, 0.55, 1.85));
+    // -------------------------------------------------------------------------
+    // ACT 0: RAPID KINETIC HOOK (0.0 – 2.1 s)
+    // -------------------------------------------------------------------------
+    if (t < 2.35) {
+      const pExit = easeOutExit(seg(t, 1.85, 2.28));
+      const baseAlpha = 1 - pExit;
+      const wordSize = vertical ? 112 : 138;
+      const lineGap = vertical ? 132 : 148;
+      const startY = vertical ? h * 0.40 : h * 0.37;
 
       ctx.save();
-      ctx.globalAlpha = alpha * easeCrystal(seg(t, 0.35, 1.15));
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const titleTop = cy + logoSize * 1.10 + lift;
-      ctx.font = `600 ${vertical ? 20 : 17}px ${monoFont}`;
-      ctx.fillStyle = '#9ca2b0';
-      ctx.fillText(c.act0Eyebrow, w / 2, titleTop);
+      ctx.globalAlpha = baseAlpha;
+      // Subtle vertical accent bar snapping in
+      const barH = (vertical ? 380 : 410) * easeSnap(seg(t, 0.0, 0.55));
+      const barX = vertical ? 96 : 240;
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(barX, startY - wordSize * 0.85, 3, barH);
 
-      const titleSize = vertical ? 72 : 76;
-      ctx.font = `200 ${titleSize}px ${dispFont}`;
-      ctx.fillStyle = '#f4f5f7';
-      ctx.fillText(c.act0Title, w / 2, titleTop + (vertical ? 78 : 74));
-
-      ctx.font = `600 ${titleSize}px ${dispFont}`;
-      const tg = ctx.createLinearGradient(w / 2 - 200, 0, w / 2 + 200, 0);
-      tg.addColorStop(0, '#ffffff');
-      tg.addColorStop(1, '#adb3c0');
-      ctx.fillStyle = tg;
-      ctx.fillText(c.act0Accent, w / 2, titleTop + (vertical ? 160 : 158));
-      ctx.restore();
-    }
-
-    // ACT 1: Platform Beat Title Card (2.6 – 4.8 s)
-    if (t >= 2.5 && t < 5.1) {
-      const pIn = easeCrystal(seg(t, 2.6, 3.45));
-      const pOut = easeInOut(seg(t, 4.35, 5.0));
-      const alpha = pIn * (1 - pOut);
-      const lift = lerp(28, 0, pIn) - pOut * 16;
-
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = `600 ${vertical ? 21 : 17}px ${monoFont}`;
-      ctx.fillStyle = '#9ca2b0';
-      ctx.fillText(c.act1Eyebrow, w / 2, h * 0.43 + lift);
-
-      ctx.font = `300 ${vertical ? 64 : 78}px ${dispFont}`;
-      const tg = ctx.createLinearGradient(w / 2 - 420, 0, w / 2 + 420, 0);
-      tg.addColorStop(0, '#d6dae3');
-      tg.addColorStop(0.5, '#ffffff');
-      tg.addColorStop(1, '#c3c8d4');
-      ctx.fillStyle = tg;
-      ctx.fillText(c.act1Title, w / 2, h * 0.505 + lift);
-
-      // Minimal hairline divider expanding outward
-      const lineW = (vertical ? 420 : 540) * easePrecision(seg(t, 2.85, 3.8));
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(w / 2 - lineW / 2, h * 0.568 + lift);
-      ctx.lineTo(w / 2 + lineW / 2, h * 0.568 + lift);
-      ctx.stroke();
-
-      ctx.font = `400 ${vertical ? 30 : 26}px ${dispFont}`;
-      ctx.fillStyle = '#9fa5b4';
-      ctx.fillText(c.act1Sub, w / 2, h * 0.615 + lift);
-      ctx.restore();
-    }
-
-    // ACT 2: Hero Capture Stage — Dark Popup (4.8 – 8.2 s)
-    if (t >= 4.7 && t < 8.4) {
-      const pIn = easeCrystal(seg(t, 4.8, 5.65));
-      const pOut = easeInOut(seg(t, 7.85, 8.3));
-      const pDrift = seg(t, 4.8, 8.2);
-      const alpha = pIn * (1 - pOut);
-      const fh = vertical ? h * 0.62 : h * 0.72;
-      const fw = fh * (800 / 1312);
-      const fx = (w - fw) / 2;
-      const fy = (vertical ? h * 0.145 : h * 0.085) + lerp(48, 0, pIn);
-
-      drawFramedImage(state.images.popupDark, fx, fy, fw, fh, {
-        radius: vertical ? 34 : 26,
-        scale: lerp(1.0, 1.05, pDrift),
-        sheen: seg(t, 5.4, 7.2),
-        alpha
-      });
-      drawCaptionBar(c.act2Eyebrow, c.act2Title, w, h, vertical, alpha, lerp(16, 0, pIn));
-    }
-
-    // ACT 3: Diagonal Crystal Wipe — Dark ↔ Light Mode (8.2 – 11.4 s)
-    if (t >= 8.15 && t < 11.7) {
-      const pIn = easeCrystal(seg(t, 8.2, 8.8));
-      const pOut = easeInOut(seg(t, 10.9, 11.6));
-      const alpha = pIn * (1 - pOut);
-      const fh = vertical ? h * 0.62 : h * 0.72;
-      const fw = fh * (800 / 1312);
-      const fx = (w - fw) / 2;
-      const fy = vertical ? h * 0.145 : h * 0.085;
-      const wipe = easePrecision(seg(t, 8.75, 10.25));
-
-      // Base dark popup
-      drawFramedImage(state.images.popupDark, fx, fy, fw, fh, {
-        radius: vertical ? 34 : 26,
-        scale: 1.02,
-        alpha
+      c.hookWords.forEach((word, idx) => {
+        const pw = seg(t, idx * 0.28, idx * 0.28 + 0.45);
+        const shade = idx === 2 ? '#ffffff' : idx === 1 ? '#dcdfe6' : '#a8aebc';
+        drawMaskedText(word, barX + 36, startY + idx * lineGap - pExit * 26, {
+          font: `700 ${wordSize}px ${DISP_FONT}`,
+          color: shade,
+          size: wordSize,
+          progress: pw
+        });
       });
 
-      // Diagonal prism reveal for Light Mode popup (highlights fixed obsidian logo!)
-      if (wipe > 0.005) {
-        const edgeX = lerp(fx - fh * 0.55, fx + fw + fh * 0.15, wipe);
+      // Punchline divider + subline
+      const pSub = seg(t, 0.98, 1.48);
+      if (pSub > 0) {
+        const lineW = (vertical ? 420 : 540) * easeSnap(pSub);
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.fillRect(barX + 36, startY + lineGap * 2 + (vertical ? 64 : 56), lineW, 2);
+        drawMaskedText(c.hookSub, barX + 36, startY + lineGap * 2 + (vertical ? 130 : 122), {
+          font: `300 ${vertical ? 46 : 48}px ${DISP_FONT}`,
+          color: '#f4f5f7',
+          size: 48,
+          progress: pSub
+        });
+      }
+      ctx.restore();
+    }
+
+    // -------------------------------------------------------------------------
+    // ACT 1: SPLIT-SCREEN CAPTURE STAGE (2.1 – 5.0 s) — Locked 1.0x popup + cursor
+    // -------------------------------------------------------------------------
+    if (t >= 2.05 && t < 5.25) {
+      const pIn = easeViscous(seg(t, 2.1, 2.75));
+      const pOut = easeOutExit(seg(t, 4.65, 5.15));
+      const alpha = pIn * (1 - pOut);
+
+      const fh = vertical ? h * 0.54 : h * 0.78;
+      const fw = fh * (800 / 1312);
+      const fx = vertical ? (w - fw) / 2 : w * 0.14;
+      const fy = (vertical ? h * 0.10 : (h - fh) / 2) + lerp(70, 0, pIn) - pOut * 28;
+
+      drawLockedFrame(state.images.popupDark, fx, fy, fw, fh, {
+        radius: vertical ? 30 : 26,
+        alpha,
+        sheen: seg(t, 2.6, 3.6)
+      });
+
+      // Exact spotlight on "Update capture" white button then quick-export strip
+      const spotBtn = easeSnap(seg(t, 2.95, 3.35)) * (1 - easeSnap(seg(t, 3.75, 4.0)));
+      drawSpotlightBox(fx + fw * 0.055, fy + fh * 0.355, fw * 0.745, fh * 0.09, alpha * spotBtn, 999);
+
+      const spotRow = easeSnap(seg(t, 3.85, 4.2)) * (1 - pOut);
+      drawSpotlightBox(fx + fw * 0.035, fy + fh * 0.505, fw * 0.93, fh * 0.095, alpha * spotRow, 14);
+
+      // Animated pointer glides to "Update capture" and clicks cleanly
+      const pMove1 = easeViscous(seg(t, 2.75, 3.16));
+      const pMove2 = easeViscous(seg(t, 3.55, 4.05));
+      const curX = t < 3.55
+        ? lerp(fx + fw * 0.85, fx + fw * 0.45, pMove1)
+        : lerp(fx + fw * 0.45, fx + fw * 0.62, pMove2);
+      const curY = t < 3.55
+        ? lerp(fy + fh * 0.62, fy + fh * 0.405, pMove1)
+        : lerp(fy + fh * 0.405, fy + fh * 0.555, pMove2);
+      const clickProg = t >= 3.18 && t <= 3.72 ? (t - 3.18) / 0.54 : -1;
+      drawCursor(curX, curY, alpha * seg(t, 2.72, 2.95), clickProg);
+
+      // Opposite clean editorial typography block (zero crowding)
+      if (!vertical) {
+        const tx = fx + fw + 120;
+        const ty = h * 0.36;
         ctx.save();
-        roundRectPath(ctx, fx, fy, fw, fh, vertical ? 34 : 26);
+        ctx.globalAlpha = alpha;
+        ctx.font = `600 18px ${MONO_FONT}`;
+        ctx.fillStyle = '#9ca2b0';
+        ctx.textAlign = 'left';
+        ctx.fillText(c.capEyebrow, tx, ty - 68);
+        c.capLines.forEach((line, idx) => {
+          drawMaskedText(line, tx, ty + idx * 78, {
+            font: `${idx === 0 ? 700 : 300} 66px ${DISP_FONT}`,
+            color: idx === 0 ? '#ffffff' : '#d5d9e3',
+            size: 66,
+            progress: seg(t, 2.25 + idx * 0.14, 2.85 + idx * 0.14)
+          });
+        });
+        ctx.font = `500 20px ${MONO_FONT}`;
+        ctx.fillStyle = '#8b91a0';
+        ctx.globalAlpha = alpha * seg(t, 3.0, 3.5);
+        ctx.fillText(c.capHint, tx, ty + 270);
+        ctx.restore();
+      } else {
+        const ty = h * 0.75;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = `600 20px ${MONO_FONT}`;
+        ctx.fillStyle = '#9ca2b0';
+        ctx.textAlign = 'center';
+        ctx.fillText(c.capEyebrow, w / 2, ty - 48);
+        drawMaskedText(`${c.capLines[0]} ${c.capLines[1]}`, w / 2, ty + 18, {
+          font: `600 50px ${DISP_FONT}`,
+          color: '#ffffff',
+          align: 'center',
+          size: 50,
+          progress: seg(t, 2.25, 2.85)
+        });
+        ctx.font = `400 28px ${DISP_FONT}`;
+        ctx.fillStyle = '#9ea4b3';
+        ctx.fillText(c.capHint, w / 2, ty + 78);
+        ctx.restore();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // ACT 2: DARK ↔ LIGHT RAZOR DIAGONAL WIPE (5.0 – 7.7 s) — Locked 1.0x
+    // -------------------------------------------------------------------------
+    if (t >= 4.95 && t < 7.9) {
+      const pIn = easeViscous(seg(t, 5.0, 5.5));
+      const pOut = easeOutExit(seg(t, 7.25, 7.75));
+      const alpha = pIn * (1 - pOut);
+      const fh = vertical ? h * 0.58 : h * 0.74;
+      const fw = fh * (800 / 1312);
+      const fx = (w - fw) / 2;
+      const fy = vertical ? h * 0.12 : h * 0.085;
+      const wipe = easeSnap(seg(t, 5.45, 6.75));
+
+      drawLockedFrame(state.images.popupDark, fx, fy, fw, fh, { radius: vertical ? 32 : 26, alpha });
+
+      if (wipe > 0.005) {
+        const edgeX = lerp(fx - fh * 0.45, fx + fw + fh * 0.25, wipe);
+        ctx.save();
+        roundRectPath(ctx, fx, fy, fw, fh, vertical ? 32 : 26);
         ctx.clip();
         ctx.beginPath();
         ctx.moveTo(fx - 40, fy - 40);
         ctx.lineTo(edgeX, fy - 40);
-        ctx.lineTo(edgeX - fh * 0.38, fy + fh + 40);
+        ctx.lineTo(edgeX - fh * 0.36, fy + fh + 40);
         ctx.lineTo(fx - 40, fy + fh + 40);
         ctx.closePath();
         ctx.clip();
-        drawFramedImage(state.images.popupLight, fx, fy, fw, fh, {
-          radius: vertical ? 34 : 26,
-          scale: 1.02,
-          alpha
-        });
+        drawLockedFrame(state.images.popupLight, fx, fy, fw, fh, { radius: vertical ? 32 : 26, alpha, shadowBlur: 0 });
         ctx.restore();
 
-        // Luminous diagonal prism seam line
         if (wipe > 0.02 && wipe < 0.98) {
           ctx.save();
-          roundRectPath(ctx, fx, fy, fw, fh, vertical ? 34 : 26);
+          roundRectPath(ctx, fx, fy, fw, fh, vertical ? 32 : 26);
           ctx.clip();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.strokeStyle = 'rgba(255,255,255,0.95)';
           ctx.lineWidth = 4;
           ctx.shadowColor = '#ffffff';
-          ctx.shadowBlur = 24;
+          ctx.shadowBlur = 22;
           ctx.beginPath();
           ctx.moveTo(edgeX, fy);
-          ctx.lineTo(edgeX - fh * 0.38, fy + fh);
+          ctx.lineTo(edgeX - fh * 0.36, fy + fh);
           ctx.stroke();
           ctx.restore();
         }
       }
 
-      drawCaptionBar(c.act3Eyebrow, c.act3Title, w, h, vertical, alpha, 0);
-    }
-
-    // ACT 4: Hero Capture Stage — Library Workspace (11.4 – 15.2 s)
-    if (t >= 11.3 && t < 15.5) {
-      const pIn = easeCrystal(seg(t, 11.4, 12.25));
-      const pOut = easeInOut(seg(t, 14.6, 15.4));
-      const pDrift = seg(t, 11.4, 15.2);
-      const alpha = pIn * (1 - pOut);
-      const fh = vertical ? h * 0.54 : h * 0.72;
-      const fw = vertical ? w * 0.88 : fh * (2560 / 1560);
-      const fx = (w - fw) / 2;
-      const fy = (vertical ? h * 0.21 : h * 0.085) + lerp(36, 0, pIn);
-
-      drawFramedImage(state.images.workspace, fx, fy, fw, fh, {
-        radius: vertical ? 28 : 22,
-        scale: vertical ? 1.08 : lerp(1.0, 1.07, pDrift),
-        cover: vertical,
-        panX: vertical ? lerp(-0.82, 0.68, easeInOut(pDrift)) : lerp(-0.15, 0.15, pDrift),
-        panY: lerp(-0.18, 0.12, pDrift),
-        sheen: seg(t, 12.1, 14.1),
-        alpha
-      });
-      drawCaptionBar(c.act4Eyebrow, c.act4Title, w, h, vertical, alpha, lerp(16, 0, pIn));
-    }
-
-    // ACT 5: Hero Capture Stage — Document Studio (15.2 – 19.0 s)
-    if (t >= 15.1 && t < 19.3) {
-      const pIn = easeCrystal(seg(t, 15.2, 16.05));
-      const pOut = easeInOut(seg(t, 18.4, 19.2));
-      const pDrift = seg(t, 15.2, 19.0);
-      const alpha = pIn * (1 - pOut);
-      const fh = vertical ? h * 0.54 : h * 0.72;
-      const fw = vertical ? w * 0.88 : fh * (2560 / 1560);
-      const fx = (w - fw) / 2;
-      const fy = (vertical ? h * 0.21 : h * 0.085) + lerp(36, 0, pIn);
-
-      drawFramedImage(state.images.documents, fx, fy, fw, fh, {
-        radius: vertical ? 28 : 22,
-        scale: vertical ? 1.06 : lerp(1.0, 1.06, pDrift),
-        cover: vertical,
-        panX: vertical ? lerp(-0.85, 0.62, easeInOut(pDrift)) : 0,
-        panY: lerp(-0.1, 0.18, pDrift),
-        sheen: seg(t, 15.9, 17.9),
-        alpha
-      });
-      drawCaptionBar(c.act5Eyebrow, c.act5Title, w, h, vertical, alpha, lerp(16, 0, pIn));
-    }
-
-    // ACT 6: Integrity Receipt Beat (19.0 – 21.4 s)
-    if (t >= 18.9 && t < 21.7) {
-      const pIn = easeCrystal(seg(t, 19.0, 19.7));
-      const pOut = easeInOut(seg(t, 20.95, 21.6));
-      const alpha = pIn * (1 - pOut);
-      const lift = lerp(26, 0, pIn) - pOut * 14;
-
+      // Clean theme indicator pills flanking bottom
+      const py = vertical ? h * 0.80 : h * 0.905;
       ctx.save();
       ctx.globalAlpha = alpha;
+      ctx.font = `600 ${vertical ? 20 : 16}px ${MONO_FONT}`;
+      ctx.fillStyle = '#9ca2b0';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      // Monospace status capsule (minimal single-focus mark)
-      const pillW = vertical ? 560 : 520;
-      const pillH = vertical ? 64 : 54;
-      roundRectPath(ctx, (w - pillW) / 2, h * 0.415 - pillH / 2 + lift, pillW, pillH, 999);
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.font = `600 ${vertical ? 22 : 18}px ${monoFont}`;
-      ctx.fillStyle = '#e5e8f0';
-      ctx.fillText(c.act6Sub, w / 2, h * 0.415 + lift);
-
-      ctx.font = `300 ${vertical ? 64 : 74}px ${dispFont}`;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(c.act6Title, w / 2, h * 0.525 + lift);
-      drawEyebrow(c.act6Eyebrow, w / 2, h * 0.605 + lift, vertical ? 20 : 16, alpha * 0.9);
+      ctx.fillText(c.themeEyebrow, w / 2, py - (vertical ? 44 : 34));
+      drawMaskedText(`${c.themeTitle}  ${c.themeSub}`, w / 2, py + 14, {
+        font: `300 ${vertical ? 36 : 34}px ${DISP_FONT}`,
+        color: '#f4f5f7',
+        align: 'center',
+        size: 36,
+        progress: seg(t, 5.15, 5.65)
+      });
+      if (!vertical) {
+        drawPill('DARK', fx - 120, fy + fh * 0.5, alpha, 16, wipe < 0.5);
+        drawPill('LIGHT', fx + fw + 120, fy + fh * 0.5, alpha, 16, wipe >= 0.5);
+      }
       ctx.restore();
     }
 
-    // ACT 7: Final Brand Lockup (21.4 – 24.0 s)
-    if (t >= 21.3) {
-      const pIn = easeCrystal(seg(t, 21.4, 22.35));
-      const alpha = pIn;
-      const lift = lerp(28, 0, pIn);
-      const logoSize = vertical ? 220 : 186;
-      const cy = vertical ? h * 0.40 : h * 0.365;
+    // -------------------------------------------------------------------------
+    // ACT 3: LIBRARY LOCK-OFF CHOREOGRAPHY (7.7 – 11.4 s) — Sequential card focus
+    // -------------------------------------------------------------------------
+    if (t >= 7.65 && t < 11.6) {
+      const pIn = easeViscous(seg(t, 7.7, 8.3));
+      const pOut = easeOutExit(seg(t, 10.85, 11.45));
+      const alpha = pIn * (1 - pOut);
 
-      drawGlassSquircle(w / 2, cy + lift, logoSize, logoSize * 0.24, alpha, seg(t, 21.9, 23.3));
+      const fh = vertical ? h * 0.52 : h * 0.72;
+      const fw = vertical ? w * 0.88 : fh * (2560 / 1560);
+      const fx = (w - fw) / 2;
+      const fy = (vertical ? h * 0.17 : h * 0.085) + lerp(44, 0, pIn) - pOut * 20;
 
+      drawLockedFrame(state.images.workspace, fx, fy, fw, fh, {
+        radius: vertical ? 26 : 22,
+        alpha,
+        cover: vertical,
+        panX: vertical ? lerp(-0.85, 0.72, easeViscous(seg(t, 8.0, 10.8))) : 0,
+        sheen: seg(t, 8.2, 10.2)
+      });
+
+      // Exact sequential spotlight trace over real EN project cards in 16:9
+      if (!vertical) {
+        const cards = [
+          { x: 0.214, y: 0.506, w: 0.244, h: 0.305, a: 8.45, b: 9.15 },
+          { x: 0.470, y: 0.506, w: 0.244, h: 0.305, a: 9.15, b: 9.85 },
+          { x: 0.726, y: 0.506, w: 0.244, h: 0.305, a: 9.85, b: 10.65 }
+        ];
+        cards.forEach((card) => {
+          const sa = easeSnap(seg(t, card.a, card.a + 0.18)) * (1 - easeSnap(seg(t, card.b - 0.14, card.b)));
+          drawSpotlightBox(fx + fw * card.x, fy + fh * card.y, fw * card.w, fh * card.h, alpha * sa, 16);
+        });
+      }
+
+      // Clean caption & pills strictly BELOW the frame (zero overlap)
+      const capY = vertical ? h * 0.80 : h * 0.885;
       ctx.save();
       ctx.globalAlpha = alpha;
+      ctx.font = `600 ${vertical ? 20 : 16}px ${MONO_FONT}`;
+      ctx.fillStyle = '#9ca2b0';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.fillText(c.libEyebrow, w / 2, capY - 22);
+      drawMaskedText(c.libTitle, w / 2, capY + 28, {
+        font: `300 ${vertical ? 44 : 38}px ${DISP_FONT}`,
+        color: '#ffffff',
+        align: 'center',
+        size: 40,
+        progress: seg(t, 7.9, 8.4)
+      });
+      if (vertical) {
+        c.libPills.forEach((p, idx) => {
+          drawPill(p, w / 2 + (idx - 1) * 230, capY + 96, alpha * seg(t, 8.2 + idx * 0.15, 8.7 + idx * 0.15), 18, false);
+        });
+      }
+      ctx.restore();
+    }
 
-      ctx.font = `700 ${vertical ? 128 : 132}px ${dispFont}`;
-      const wg = ctx.createLinearGradient(w / 2 - 200, cy + 120, w / 2 + 200, cy + 260);
+    // -------------------------------------------------------------------------
+    // ACT 4: HONEST DOCUMENT STUDIO (11.4 – 15.0 s) — Locked 1.0x + pointer click
+    // -------------------------------------------------------------------------
+    if (t >= 11.35 && t < 15.2) {
+      const pIn = easeViscous(seg(t, 11.4, 12.0));
+      const pOut = easeOutExit(seg(t, 14.5, 15.05));
+      const alpha = pIn * (1 - pOut);
+
+      const fh = vertical ? h * 0.52 : h * 0.72;
+      const fw = vertical ? w * 0.88 : fh * (2560 / 1560);
+      const fx = (w - fw) / 2;
+      const fy = (vertical ? h * 0.17 : h * 0.085) + lerp(44, 0, pIn) - pOut * 20;
+
+      drawLockedFrame(state.images.documents, fx, fy, fw, fh, {
+        radius: vertical ? 26 : 22,
+        alpha,
+        cover: vertical,
+        panX: vertical ? lerp(-0.82, 0.65, easeViscous(seg(t, 11.7, 14.3))) : 0,
+        sheen: seg(t, 11.9, 13.7)
+      });
+
+      if (!vertical) {
+        // Spotlight on REAL amber partial-capture honesty banner
+        const sBanner = easeSnap(seg(t, 12.45, 12.75)) * (1 - easeSnap(seg(t, 13.35, 13.55)));
+        drawSpotlightBox(fx + fw * 0.30, fy + fh * 0.198, fw * 0.675, fh * 0.056, alpha * sBanner, 10);
+
+        // Spotlight + cursor click on REAL "Save PDF" button
+        const sBtn = easeSnap(seg(t, 13.5, 13.78)) * (1 - pOut);
+        drawSpotlightBox(fx + fw * 0.908, fy + fh * 0.02, fw * 0.072, fh * 0.052, alpha * sBtn, 10);
+
+        const move = easeViscous(seg(t, 13.15, 13.74));
+        const curX = lerp(fx + fw * 0.64, fx + fw * 0.944, move);
+        const curY = lerp(fy + fh * 0.23, fy + fh * 0.048, move);
+        const clickP = t >= 13.78 && t <= 14.32 ? (t - 13.78) / 0.54 : -1;
+        drawCursor(curX, curY, alpha * seg(t, 13.1, 13.3), clickP);
+      }
+
+      const capY = vertical ? h * 0.80 : h * 0.885;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `600 ${vertical ? 20 : 16}px ${MONO_FONT}`;
+      ctx.fillStyle = '#9ca2b0';
+      ctx.textAlign = 'center';
+      ctx.fillText(c.studioEyebrow, w / 2, capY - 22);
+      drawMaskedText(c.studioTitle, w / 2, capY + 28, {
+        font: `300 ${vertical ? 44 : 38}px ${DISP_FONT}`,
+        color: '#ffffff',
+        align: 'center',
+        size: 40,
+        progress: seg(t, 11.6, 12.1)
+      });
+      ctx.restore();
+    }
+
+    // -------------------------------------------------------------------------
+    // ACT 5: 2.5D MULTI-SURFACE STACK CLIMAX (15.0 – 17.5 s) — Three views at once
+    // -------------------------------------------------------------------------
+    if (t >= 14.95 && t < 17.75) {
+      const pOut = easeOutExit(seg(t, 17.05, 17.55));
+      const pWs = easeSnap(seg(t, 15.05, 15.65));
+      const pDoc = easeSnap(seg(t, 15.25, 15.85));
+      const pPop = easeSnap(seg(t, 15.45, 16.05));
+
+      if (!vertical) {
+        // Back-center: Library
+        const w1 = 980, h1 = w1 * (1560 / 2560);
+        drawLockedFrame(state.images.workspace, (w - w1) / 2 - 40, 120 + lerp(60, 0, pWs), w1, h1, {
+          radius: 18, alpha: pWs * (1 - pOut) * 0.96, shadowBlur: 60
+        });
+        // Right-mid: Document Studio
+        const w2 = 760, h2 = w2 * (1560 / 2560);
+        drawLockedFrame(state.images.documents, w * 0.50, 340 + lerp(80, 0, pDoc), w2, h2, {
+          radius: 18, alpha: pDoc * (1 - pOut), shadowBlur: 75
+        });
+        // Front-left: Popup Dark
+        const h3 = 640, w3 = h3 * (800 / 1312);
+        drawLockedFrame(state.images.popupDark, 155, 220 + lerp(96, 0, pPop), w3, h3, {
+          radius: 24, alpha: pPop * (1 - pOut), shadowBlur: 90, sheen: seg(t, 16.0, 16.9)
+        });
+
+        ctx.save();
+        ctx.globalAlpha = (1 - pOut) * seg(t, 15.5, 16.0);
+        ctx.textAlign = 'center';
+        ctx.font = `600 16px ${MONO_FONT}`;
+        ctx.fillStyle = '#9ca2b0';
+        ctx.fillText(c.stackEyebrow, w / 2, 922);
+        drawMaskedText(c.stackTitle, w / 2, 976, {
+          font: `600 44px ${DISP_FONT}`,
+          color: '#ffffff',
+          align: 'center',
+          size: 44,
+          progress: seg(t, 15.5, 16.1)
+        });
+        ctx.restore();
+      } else {
+        // Clean vertical cascade of all 3 real EN views
+        const w1 = 880, h1 = w1 * (1560 / 2560);
+        drawLockedFrame(state.images.workspace, (w - w1) / 2, 260 + lerp(50, 0, pWs), w1, h1, {
+          radius: 20, alpha: pWs * (1 - pOut), shadowBlur: 60
+        });
+        const w2 = 820, h2 = w2 * (1560 / 2560);
+        drawLockedFrame(state.images.documents, (w - w2) / 2 + 24, 650 + lerp(70, 0, pDoc), w2, h2, {
+          radius: 20, alpha: pDoc * (1 - pOut), shadowBlur: 70
+        });
+        const h3 = 680, w3 = h3 * (800 / 1312);
+        drawLockedFrame(state.images.popupDark, (w - w3) / 2 - 140, 880 + lerp(90, 0, pPop), w3, h3, {
+          radius: 26, alpha: pPop * (1 - pOut), shadowBlur: 85
+        });
+
+        ctx.save();
+        ctx.globalAlpha = (1 - pOut) * seg(t, 15.5, 16.0);
+        ctx.textAlign = 'center';
+        ctx.font = `600 20px ${MONO_FONT}`;
+        ctx.fillStyle = '#9ca2b0';
+        ctx.fillText(c.stackEyebrow, w / 2, 1680);
+        drawMaskedText(c.stackTitle, w / 2, 1742, {
+          font: `600 50px ${DISP_FONT}`,
+          color: '#ffffff',
+          align: 'center',
+          size: 50,
+          progress: seg(t, 15.5, 16.1)
+        });
+        ctx.restore();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // ACT 6: RAPID TRUST STRIP (17.5 – 19.6 s) — Zero backend / tracking / SHA-256
+    // -------------------------------------------------------------------------
+    if (t >= 17.45 && t < 19.8) {
+      const pOut = easeOutExit(seg(t, 19.15, 19.62));
+      const baseAlpha = 1 - pOut;
+      ctx.save();
+      ctx.globalAlpha = baseAlpha;
+
+      if (!vertical) {
+        const colW = 460;
+        const startX = w / 2 - colW;
+        c.trustStats.forEach((item, idx) => {
+          const px = seg(t, 17.5 + idx * 0.32, 17.95 + idx * 0.32);
+          const cx = startX + idx * colW;
+          if (idx > 0) {
+            ctx.fillStyle = 'rgba(255,255,255,0.12)';
+            ctx.fillRect(cx - colW / 2, h * 0.36, 1.5, 156 * easeSnap(px));
+          }
+          drawMaskedText(item.big, cx, h * 0.455, {
+            font: `700 ${item.big.length > 3 ? 72 : 112}px ${DISP_FONT}`,
+            color: '#ffffff',
+            align: 'center',
+            size: 112,
+            progress: px
+          });
+          ctx.save();
+          ctx.globalAlpha = baseAlpha * px;
+          ctx.font = `600 17px ${MONO_FONT}`;
+          ctx.fillStyle = '#9ca2b0';
+          ctx.textAlign = 'center';
+          ctx.fillText(item.label, cx, h * 0.515);
+          ctx.restore();
+        });
+      } else {
+        c.trustStats.forEach((item, idx) => {
+          const px = seg(t, 17.5 + idx * 0.30, 17.95 + idx * 0.30);
+          const cy = 620 + idx * 270;
+          drawMaskedText(item.big, w / 2, cy, {
+            font: `700 ${item.big.length > 3 ? 86 : 120}px ${DISP_FONT}`,
+            color: '#ffffff',
+            align: 'center',
+            size: 120,
+            progress: px
+          });
+          ctx.save();
+          ctx.globalAlpha = baseAlpha * px;
+          ctx.font = `600 22px ${MONO_FONT}`;
+          ctx.fillStyle = '#9ca2b0';
+          ctx.textAlign = 'center';
+          ctx.fillText(item.label, w / 2, cy + 54);
+          ctx.restore();
+        });
+      }
+
+      ctx.globalAlpha = baseAlpha * seg(t, 18.2, 18.75);
+      ctx.font = `300 ${vertical ? 36 : 30}px ${DISP_FONT}`;
+      ctx.fillStyle = '#b4bac8';
+      ctx.textAlign = 'center';
+      ctx.fillText(c.trustSub, w / 2, vertical ? 1520 : h * 0.665);
+      ctx.restore();
+    }
+
+    // -------------------------------------------------------------------------
+    // ACT 7: FINAL BRAND LOCKUP (19.6 – 22.0 s)
+    // -------------------------------------------------------------------------
+    if (t >= 19.55) {
+      const pIn = easeViscous(seg(t, 19.6, 20.35));
+      const logoSize = vertical ? 216 : 184;
+      const cy = vertical ? h * 0.40 : h * 0.365;
+      const lift = lerp(28, 0, pIn);
+
+      drawGlassSquircle(w / 2, cy + lift, logoSize, logoSize * 0.24, pIn, seg(t, 20.0, 21.35));
+
+      ctx.save();
+      ctx.globalAlpha = pIn;
+      ctx.textAlign = 'center';
+      const wg = ctx.createLinearGradient(w / 2 - 200, cy + 120, w / 2 + 200, cy + 280);
       wg.addColorStop(0, '#ffffff');
       wg.addColorStop(1, '#b8becb');
-      ctx.fillStyle = wg;
-      ctx.fillText('Lossy', w / 2, cy + logoSize * 0.96 + lift);
+      drawMaskedText('Lossy', w / 2, cy + logoSize * 1.15 + lift, {
+        font: `700 ${vertical ? 128 : 132}px ${DISP_FONT}`,
+        fillStyle: wg,
+        align: 'center',
+        size: 132,
+        progress: seg(t, 19.75, 20.45)
+      });
 
-      ctx.font = `300 ${vertical ? 36 : 32}px ${dispFont}`;
-      ctx.fillStyle = '#b4b9c6';
-      ctx.fillText(c.act7Sub, w / 2, cy + logoSize * 0.96 + (vertical ? 104 : 98) + lift);
-
-      // Pill badge
-      const pw = vertical ? 360 : 300;
-      const ph = vertical ? 58 : 48;
-      const py = cy + logoSize * 0.96 + (vertical ? 182 : 166) + lift;
-      roundRectPath(ctx, (w - pw) / 2, py - ph / 2, pw, ph, 999);
-      ctx.fillStyle = 'rgba(255,255,255,0.065)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.font = `500 ${vertical ? 23 : 19}px ${dispFont}`;
-      ctx.fillStyle = '#f0f2f7';
-      ctx.fillText(c.act7Pill, w / 2, py);
+      ctx.font = `300 ${vertical ? 36 : 32}px ${DISP_FONT}`;
+      ctx.fillStyle = '#b4bac8';
+      ctx.fillText(c.lockSub, w / 2, cy + logoSize * 1.15 + (vertical ? 78 : 74) + lift);
+      drawPill(c.lockPill, w / 2, cy + logoSize * 1.15 + (vertical ? 156 : 144) + lift, seg(t, 20.1, 20.6), vertical ? 22 : 18, false);
       ctx.restore();
     }
   }
 
   // ---------------------------------------------------------------------------
-  // Timeline / UI Sync
+  // Transport, Scrubber, Locale, Aspect & .webm Export
   // ---------------------------------------------------------------------------
   function currentActIndex(t) {
     const acts = COPY[state.lang].acts;
@@ -988,8 +1276,7 @@
   function updateUI() {
     scrubber.value = state.t.toFixed(2);
     timecodeEl.textContent = `${state.t.toFixed(1).padStart(4, '0')} / ${DURATION.toFixed(1)} s`;
-    const idx = currentActIndex(state.t);
-    actIndicatorEl.textContent = COPY[state.lang].acts[idx].label;
+    actIndicatorEl.textContent = COPY[state.lang].acts[currentActIndex(state.t)].label;
     iconPlay.classList.toggle('hidden', state.playing);
     iconPause.classList.toggle('hidden', !state.playing);
     iconSoundOn.classList.toggle('hidden', !state.soundOn);
@@ -1004,10 +1291,10 @@
       const key = el.getAttribute('data-i18n');
       if (c[key]) el.textContent = c[key];
     });
-    btnLangEs.classList.toggle('is-active', state.lang === 'es');
-    btnLangEs.setAttribute('aria-pressed', String(state.lang === 'es'));
     btnLangEn.classList.toggle('is-active', state.lang === 'en');
     btnLangEn.setAttribute('aria-pressed', String(state.lang === 'en'));
+    btnLangEs.classList.toggle('is-active', state.lang === 'es');
+    btnLangEs.setAttribute('aria-pressed', String(state.lang === 'es'));
     buildActTicks();
     updateUI();
   }
@@ -1026,6 +1313,7 @@
   function tick(ts) {
     if (!state.playing) return;
     if (!state.lastFrameTs) state.lastFrameTs = ts;
+    const prevT = state.t;
     const dt = Math.min(0.05, (ts - state.lastFrameTs) / 1000);
     state.lastFrameTs = ts;
     state.t += dt;
@@ -1038,15 +1326,10 @@
         return;
       }
       state.t = 0;
-      state.lastTriggeredAct = -1;
+      state.firedCueMask.clear();
     }
 
-    const idx = currentActIndex(state.t);
-    if (idx !== state.lastTriggeredAct) {
-      state.lastTriggeredAct = idx;
-      audio.triggerAct(idx);
-    }
-
+    processAudioCues(prevT, state.t);
     renderFrame(state.t);
     updateUI();
     requestAnimationFrame(tick);
@@ -1056,14 +1339,12 @@
     if (state.playing) return;
     if (state.t >= DURATION - 0.05) {
       state.t = 0;
-      state.lastTriggeredAct = -1;
+      state.firedCueMask.clear();
     }
     audio.ensure();
     state.playing = true;
     state.lastFrameTs = 0;
-    const idx = currentActIndex(state.t);
-    state.lastTriggeredAct = idx;
-    audio.triggerAct(idx);
+    processAudioCues(state.t - 0.01, state.t);
     updateUI();
     requestAnimationFrame(tick);
   }
@@ -1074,9 +1355,6 @@
     updateUI();
   }
 
-  // ---------------------------------------------------------------------------
-  // .webm Exporter (Canvas 60 fps + WebAudio mixed stream)
-  // ---------------------------------------------------------------------------
   function exportWebm() {
     if (state.exporting) return;
     if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
@@ -1084,7 +1362,6 @@
       assetNoticeEl.classList.remove('hidden');
       return;
     }
-
     state.exporting = true;
     btnExport.disabled = true;
     exportOverlay.classList.remove('hidden');
@@ -1092,28 +1369,21 @@
     exportPct.textContent = '0%';
     exportBarFill.style.width = '0%';
 
-    // Restart cleanly at t = 0
     pause();
     state.t = 0;
-    state.lastTriggeredAct = -1;
+    state.firedCueMask.clear();
     renderFrame(0);
 
     const stream = canvas.captureStream(FPS);
     if (state.soundOn && audio.ensure() && audio.mediaDest) {
-      for (const track of audio.mediaDest.stream.getAudioTracks()) {
-        stream.addTrack(track);
-      }
+      for (const track of audio.mediaDest.stream.getAudioTracks()) stream.addTrack(track);
     }
 
-    const mimeCandidates = [
-      'video/webm;codecs=vp9,opus',
-      'video/webm;codecs=vp8,opus',
-      'video/webm'
-    ];
-    const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+      .find((m) => MediaRecorder.isTypeSupported(m)) || '';
     let recorder;
     try {
-      recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 12_000_000 } : undefined);
+      recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 14_000_000 } : undefined);
     } catch (_) {
       state.exporting = false;
       btnExport.disabled = false;
@@ -1132,7 +1402,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `lossy-trailer-${state.lang}-${state.aspect.replace(':', 'x')}.webm`;
+      a.download = `lossy-launch-trailer-${state.lang}-${state.aspect.replace(':', 'x')}.webm`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1145,23 +1415,18 @@
 
     recorder.start(200);
     state.playing = true;
-    state.lastFrameTs = 0;
     const startWall = performance.now();
 
     function pump() {
+      const prevT = state.t;
       const elapsed = (performance.now() - startWall) / 1000;
       state.t = Math.min(DURATION, elapsed);
-      const idx = currentActIndex(state.t);
-      if (idx !== state.lastTriggeredAct) {
-        state.lastTriggeredAct = idx;
-        audio.triggerAct(idx);
-      }
+      processAudioCues(prevT, state.t);
       renderFrame(state.t);
       updateUI();
       const pct = Math.min(100, Math.round((state.t / DURATION) * 100));
       exportPct.textContent = `${pct}%`;
       exportBarFill.style.width = `${pct}%`;
-
       if (elapsed >= DURATION + 0.15) {
         recorder.stop();
         return;
@@ -1171,13 +1436,11 @@
     requestAnimationFrame(pump);
   }
 
-  // ---------------------------------------------------------------------------
-  // Event Bindings (zero inline handlers)
-  // ---------------------------------------------------------------------------
+  // Event bindings (strict CSP — zero inline handlers)
   btnPlay.addEventListener('click', () => (state.playing ? pause() : play()));
   btnRestart.addEventListener('click', () => {
     state.t = 0;
-    state.lastTriggeredAct = -1;
+    state.firedCueMask.clear();
     renderFrame(0);
     updateUI();
     if (!state.playing) play();
@@ -1187,55 +1450,36 @@
     audio.setMuted(!state.soundOn);
     updateUI();
   });
-
   scrubber.addEventListener('input', () => {
     pause();
     state.t = Math.max(0, Math.min(DURATION, Number(scrubber.value) || 0));
-    state.lastTriggeredAct = currentActIndex(state.t);
+    state.firedCueMask.clear();
     renderFrame(state.t);
     updateUI();
   });
-
   btnAspect16.addEventListener('click', () => setAspect('16:9'));
   btnAspect9.addEventListener('click', () => setAspect('9:16'));
-  btnLangEs.addEventListener('click', () => {
-    state.lang = 'es';
-    applyLocaleStrings();
-    reloadAssets();
-  });
-  btnLangEn.addEventListener('click', () => {
-    state.lang = 'en';
-    applyLocaleStrings();
-    reloadAssets();
-  });
-
+  btnLangEn.addEventListener('click', () => { state.lang = 'en'; applyLocaleStrings(); reloadAssets(); });
+  btnLangEs.addEventListener('click', () => { state.lang = 'es'; applyLocaleStrings(); reloadAssets(); });
   btnToggleCaptures.addEventListener('click', () => {
     const open = capturesDrawer.classList.toggle('hidden') === false;
     btnToggleCaptures.setAttribute('aria-expanded', String(open));
   });
-
   btnResetCaptures.addEventListener('click', () => {
-    for (const [k, url] of Object.entries(state.customUrls)) {
+    for (const url of Object.values(state.customUrls)) {
       if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
-      const lbl = document.getElementById('state-' + k);
-      if (lbl) lbl.textContent = 'HiDPI 2×';
     }
     state.customUrls = {};
     reloadAssets();
   });
-
   document.querySelectorAll('[data-slot-input]').forEach((input) => {
     input.addEventListener('change', () => {
       const slot = input.getAttribute('data-slot-input');
       if (input.files && input.files[0]) applyCustomFile(slot, input.files[0]);
     });
   });
-
   document.querySelectorAll('.drop-slot').forEach((slotEl) => {
-    slotEl.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      slotEl.classList.add('is-dragover');
-    });
+    slotEl.addEventListener('dragover', (e) => { e.preventDefault(); slotEl.classList.add('is-dragover'); });
     slotEl.addEventListener('dragleave', () => slotEl.classList.remove('is-dragover'));
     slotEl.addEventListener('drop', (e) => {
       e.preventDefault();
@@ -1245,36 +1489,30 @@
       if (file) applyCustomFile(slot, file);
     });
   });
-
   btnExport.addEventListener('click', exportWebm);
-
   window.addEventListener('keydown', (e) => {
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-    if (e.code === 'Space') {
-      e.preventDefault();
-      state.playing ? pause() : play();
-    }
+    if (e.code === 'Space') { e.preventDefault(); state.playing ? pause() : play(); }
   });
 
-  // Expose minimal deterministic debug hook for headless/QA scrubbing
   window.__LOSSY_TRAILER__ = {
     seek(t) {
       pause();
       state.t = Math.max(0, Math.min(DURATION, Number(t) || 0));
       renderFrame(state.t);
       updateUI();
-      return { t: state.t, aspect: state.aspect, lang: state.lang, width: canvas.width, height: canvas.height };
+      return { t: state.t, aspect: state.aspect, lang: state.lang };
     },
     setAspect(a) { setAspect(a); },
-    setLang(l) { state.lang = l === 'en' ? 'en' : 'es'; applyLocaleStrings(); return reloadAssets(); }
+    setLang(l) { state.lang = l === 'es' ? 'es' : 'en'; applyLocaleStrings(); return reloadAssets(); }
   };
 
-  // Boot (supports ?lang=en|es&aspect=16x9|9x16&t=seconds)
+  // Boot (EN default; supports ?lang=en|es&aspect=16x9|9x16&t=seconds)
   const params = new URLSearchParams(window.location.search);
   const initLang = params.get('lang');
   const initAspect = params.get('aspect');
   const initT = Number(params.get('t'));
-  if (initLang === 'en' || initLang === 'es') state.lang = initLang;
+  if (initLang === 'es' || initLang === 'en') state.lang = initLang;
   if (initAspect === '9x16' || initAspect === '9:16') setAspect('9:16');
   if (Number.isFinite(initT) && initT > 0) state.t = Math.min(DURATION, initT);
   applyLocaleStrings();
