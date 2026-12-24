@@ -35,17 +35,17 @@ Lossy keeps your **ChatGPT, Gemini, and Claude** conversations in your browser, 
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/screenshots/popup.png" alt="Lossy popup in Crystal Obsidian dark mode" width="320"><br><sub>Dark mode</sub></td>
-    <td align="center" width="50%"><img src="docs/screenshots/popup-light.png" alt="Lossy popup in Crystal Obsidian light mode" width="320"><br><sub>Light mode</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/en/popup.png" alt="Lossy popup in Crystal Obsidian dark mode" width="320"><br><sub>Dark mode</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/en/popup-light.png" alt="Lossy popup in Crystal Obsidian light mode" width="320"><br><sub>Light mode</sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/biblioteca.png" alt="Lossy library workspace in Crystal Obsidian" width="100%">
+  <img src="docs/screenshots/en/biblioteca.png" alt="Lossy library workspace in Crystal Obsidian" width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/documents.png" alt="Lossy Document Studio with print preview and partial-capture notice" width="100%">
+  <img src="docs/screenshots/en/documents.png" alt="Lossy Document Studio with print preview and partial-capture notice" width="100%">
 </p>
 
 ## Your data stays yours
@@ -66,7 +66,7 @@ Lossy keeps your **ChatGPT, Gemini, and Claude** conversations in your browser, 
 
 ## Good to know
 
-- Popup and Workspace support English and Spanish (switch anytime in Workspace Settings). Document Studio controls are currently in Spanish.
+- Popup, Workspace, and Document Studio support English and Spanish (switch anytime in Workspace Settings).
 - Lossy is an independent project. It is not affiliated with OpenAI, Google, or Anthropic.
 - Live capture works with ChatGPT, Gemini, and Claude. If ChatGPT changes its internal pages, Lossy reads the DOM instead, or you can import your official ChatGPT export.
 

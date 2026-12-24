@@ -65,3 +65,16 @@ test('every pattern replacement only refers to groups its regular expression def
     }
   }
 });
+
+test('translates Document Studio controls and dynamic status messages to English', () => {
+  i18n.setLanguage('en');
+  assert.equal(i18n.translateText('Documentos'), 'Documents');
+  assert.equal(i18n.translateText('En este navegador'), 'In this browser');
+  assert.equal(i18n.translateText('Modo claro'), 'Light mode');
+  assert.equal(i18n.translateText('Guardar PDF'), 'Save PDF');
+  assert.equal(i18n.translateText('14 mensajes seleccionados'), '14 messages selected');
+  assert.equal(i18n.translateText('14 mensajes · 3 imágenes incluidas'), '14 messages · 3 images included');
+  assert.equal(i18n.translateText('Usuario · 1'), 'User · 1');
+  assert.equal(i18n.translateText('A4 · Vertical'), 'A4 · Portrait');
+  assert.equal(i18n.translateText('Una o más fuentes son capturas parciales (solo mensajes disponibles en el DOM).'), 'One or more sources are partial captures (only messages available in the DOM).');
+});
