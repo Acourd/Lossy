@@ -18,7 +18,7 @@
 Lossy keeps your **ChatGPT, Gemini, and Claude** conversations in your browser, organizes them into projects, and packs the context you need to continue somewhere else. Every export includes links to its source and an integrity receipt, so you always know exactly what you carried over.
 
 <p align="center">
-  <img src="docs/showcase-en-v3.png" alt="Lossy Crystal Obsidian: capture popup, library workspace, and Document Studio" width="100%">
+  <img src="docs/trailer-en-v3.webp" alt="Lossy Crystal Obsidian launch trailer (animated preview): capture popup, library workspace, Document Studio, and offline integrity" width="100%">
 </p>
 
 ## What you can do
