@@ -1362,15 +1362,17 @@
     updateUI();
   }
 
-  function pickExportFormat(withAudio) {
+  function getExportCandidates(withAudio) {
     if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
-      return { mimeType: '', ext: 'webm' };
+      return [{ mimeType: '', ext: 'webm' }];
     }
-    const candidates = withAudio
+    // Note: avc1.64002a = H.264 High Level 4.2 (supports 1080p60). Avoid Level 4.0 (424028),
+    // which rejects/drops 1080p60 frames in Chromium/Helium and produces 0-byte files.
+    const list = withAudio
       ? [
-          { mimeType: 'video/mp4;codecs="avc1.424028,mp4a.40.2"', ext: 'mp4' },
+          { mimeType: 'video/mp4;codecs="avc1.64002a,mp4a.40.2"', ext: 'mp4' },
           { mimeType: 'video/mp4;codecs="avc1,mp4a.40.2"', ext: 'mp4' },
-          { mimeType: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
+          { mimeType: 'video/mp4;codecs="avc1.64002a,opus"', ext: 'mp4' },
           { mimeType: 'video/mp4;codecs="avc1,opus"', ext: 'mp4' },
           { mimeType: 'video/mp4', ext: 'mp4' },
           { mimeType: 'video/webm;codecs=vp9,opus', ext: 'webm' },
@@ -1378,14 +1380,175 @@
           { mimeType: 'video/webm', ext: 'webm' }
         ]
       : [
-          { mimeType: 'video/mp4;codecs="avc1.424028"', ext: 'mp4' },
+          { mimeType: 'video/mp4;codecs="avc1.64002a"', ext: 'mp4' },
           { mimeType: 'video/mp4;codecs=avc1', ext: 'mp4' },
           { mimeType: 'video/mp4', ext: 'mp4' },
           { mimeType: 'video/webm;codecs=vp9', ext: 'webm' },
           { mimeType: 'video/webm;codecs=vp8', ext: 'webm' },
           { mimeType: 'video/webm', ext: 'webm' }
         ];
-    return candidates.find((c) => MediaRecorder.isTypeSupported(c.mimeType)) || { mimeType: '', ext: 'webm' };
+    const supported = list.filter((c) => {
+      try { return MediaRecorder.isTypeSupported(c.mimeType); } catch (_) { return false; }
+    });
+    return supported.length ? supported : [{ mimeType: '', ext: 'webm' }];
+  }
+
+  function pickExportFormat(withAudio) {
+    return getExportCandidates(withAudio)[0];
+  }
+
+  function triggerDownload(blob, ext) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lossy-launch-trailer-${state.lang}-${state.aspect.replace(':', 'x')}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  function runSingleExportAttempt(candidates, attemptIdx) {
+    const fmt = candidates[attemptIdx];
+    if (!fmt) {
+      state.exporting = false;
+      btnExport.disabled = false;
+      exportOverlay.classList.add('hidden');
+      assetNoticeText.textContent = COPY[state.lang].exportUnsupported;
+      assetNoticeEl.classList.remove('hidden');
+      return;
+    }
+
+    const useMp4SafeFps = fmt.ext === 'mp4' ? 30 : FPS;
+    const videoStream = canvas.captureStream(useMp4SafeFps);
+    const stream = new MediaStream(videoStream.getVideoTracks());
+
+    // Keep audio clock flowing from t=0 so Chromium's muxer never stalls on silent lead-in
+    let keepaliveOsc = null;
+    let keepaliveGain = null;
+    const hasAudio = state.soundOn && audio.ensure() && audio.mediaDest;
+    if (hasAudio) {
+      try {
+        keepaliveOsc = audio.ctx.createOscillator();
+        keepaliveGain = audio.ctx.createGain();
+        keepaliveGain.gain.value = 0.00001;
+        keepaliveOsc.frequency.value = 440;
+        keepaliveOsc.connect(keepaliveGain);
+        keepaliveGain.connect(audio.mediaDest);
+        keepaliveOsc.start();
+      } catch (_) { /* ignore */ }
+      for (const track of audio.mediaDest.stream.getAudioTracks()) stream.addTrack(track);
+    }
+
+    const stopKeepalive = () => {
+      if (keepaliveOsc) {
+        try { keepaliveOsc.stop(); keepaliveOsc.disconnect(); } catch (_) { /* ignore */ }
+        keepaliveOsc = null;
+      }
+      if (keepaliveGain) {
+        try { keepaliveGain.disconnect(); } catch (_) { /* ignore */ }
+        keepaliveGain = null;
+      }
+    };
+
+    let recorder;
+    try {
+      const opts = fmt.mimeType
+        ? { mimeType: fmt.mimeType, videoBitsPerSecond: 8_000_000 }
+        : { videoBitsPerSecond: 8_000_000 };
+      recorder = new MediaRecorder(stream, opts);
+    } catch (err) {
+      stopKeepalive();
+      console.warn('[Lossy Trailer] Recorder init failed for', fmt.mimeType, err);
+      runSingleExportAttempt(candidates, attemptIdx + 1);
+      return;
+    }
+
+    const chunks = [];
+    let failed = false;
+    let rafId = 0;
+
+    recorder.addEventListener('dataavailable', (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    });
+
+    recorder.addEventListener('error', (e) => {
+      failed = true;
+      console.warn('[Lossy Trailer] MediaRecorder error for', fmt.mimeType, e && e.error);
+      try { if (recorder.state !== 'inactive') recorder.stop(); } catch (_) { /* ignore */ }
+    });
+
+    recorder.addEventListener('stop', () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      stopKeepalive();
+      const blob = new Blob(chunks, { type: fmt.mimeType || (fmt.ext === 'mp4' ? 'video/mp4' : 'video/webm') });
+
+      // Never download a 0-byte empty file: retry with next supported codec automatically
+      if (failed || blob.size < 1024) {
+        console.warn('[Lossy Trailer] Empty/failed output for', fmt.mimeType, 'bytes=', blob.size, '-> trying next codec');
+        if (attemptIdx + 1 < candidates.length) {
+          exportStatusText.textContent = `Retrying (${candidates[attemptIdx + 1].ext.toUpperCase()})…`;
+          state.t = 0;
+          state.firedCueMask.clear();
+          renderFrame(0);
+          runSingleExportAttempt(candidates, attemptIdx + 1);
+          return;
+        }
+        state.exporting = false;
+        btnExport.disabled = false;
+        exportOverlay.classList.add('hidden');
+        assetNoticeText.textContent = state.lang === 'es'
+          ? 'El navegador generó un archivo vacío. Prueba con la barra de formato o Chrome/Edge.'
+          : 'Browser produced an empty video file. Try exporting with Chrome/Edge or WebM fallback.';
+        assetNoticeEl.classList.remove('hidden');
+        pause();
+        return;
+      }
+
+      triggerDownload(blob, fmt.ext);
+      const mb = (blob.size / (1024 * 1024)).toFixed(2);
+      assetNoticeText.textContent = state.lang === 'es'
+        ? `Exportado: .${fmt.ext} (${mb} MB · ${fmt.mimeType || 'auto'})`
+        : `Exported: .${fmt.ext} (${mb} MB · ${fmt.mimeType || 'auto'})`;
+      assetNoticeEl.classList.remove('hidden');
+      state.exporting = false;
+      btnExport.disabled = false;
+      exportOverlay.classList.add('hidden');
+      pause();
+    });
+
+    pause();
+    state.t = 0;
+    state.firedCueMask.clear();
+    renderFrame(0);
+    exportStatusText.textContent = `${COPY[state.lang].exporting} (.${fmt.ext})`;
+    exportPct.textContent = '0%';
+    exportBarFill.style.width = '0%';
+
+    // Start without tiny timeslice so Chromium MP4 muxer writes a complete valid container on stop()
+    recorder.start();
+    state.playing = true;
+    const startWall = performance.now();
+
+    function pump() {
+      if (failed || recorder.state === 'inactive') return;
+      const prevT = state.t;
+      const elapsed = (performance.now() - startWall) / 1000;
+      state.t = Math.min(DURATION, elapsed);
+      processAudioCues(prevT, state.t);
+      renderFrame(state.t);
+      updateUI();
+      const pct = Math.min(100, Math.round((state.t / DURATION) * 100));
+      exportPct.textContent = `${pct}%`;
+      exportBarFill.style.width = `${pct}%`;
+      if (elapsed >= DURATION + 0.25) {
+        try { if (typeof recorder.requestData === 'function') recorder.requestData(); } catch (_) { /* ignore */ }
+        try { recorder.stop(); } catch (_) { /* ignore */ }
+        return;
+      }
+      rafId = requestAnimationFrame(pump);
+    }
+    rafId = requestAnimationFrame(pump);
   }
 
   function exportVideo() {
@@ -1397,76 +1560,10 @@
     }
     state.exporting = true;
     btnExport.disabled = true;
+    assetNoticeEl.classList.add('hidden');
     exportOverlay.classList.remove('hidden');
-    exportStatusText.textContent = COPY[state.lang].exporting;
-    exportPct.textContent = '0%';
-    exportBarFill.style.width = '0%';
-
-    pause();
-    state.t = 0;
-    state.firedCueMask.clear();
-    renderFrame(0);
-
-    const stream = canvas.captureStream(FPS);
-    const hasAudio = state.soundOn && audio.ensure() && audio.mediaDest;
-    if (hasAudio) {
-      for (const track of audio.mediaDest.stream.getAudioTracks()) stream.addTrack(track);
-    }
-
-    const fmt = pickExportFormat(Boolean(hasAudio));
-    let recorder;
-    try {
-      recorder = new MediaRecorder(stream, fmt.mimeType ? { mimeType: fmt.mimeType, videoBitsPerSecond: 14_000_000 } : undefined);
-    } catch (_) {
-      state.exporting = false;
-      btnExport.disabled = false;
-      exportOverlay.classList.add('hidden');
-      assetNoticeText.textContent = COPY[state.lang].exportUnsupported;
-      assetNoticeEl.classList.remove('hidden');
-      return;
-    }
-
-    const chunks = [];
-    recorder.addEventListener('dataavailable', (e) => {
-      if (e.data && e.data.size > 0) chunks.push(e.data);
-    });
-    recorder.addEventListener('stop', () => {
-      const blob = new Blob(chunks, { type: fmt.mimeType || (fmt.ext === 'mp4' ? 'video/mp4' : 'video/webm') });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `lossy-launch-trailer-${state.lang}-${state.aspect.replace(':', 'x')}.${fmt.ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      state.exporting = false;
-      btnExport.disabled = false;
-      exportOverlay.classList.add('hidden');
-      pause();
-    });
-
-    recorder.start(200);
-    state.playing = true;
-    const startWall = performance.now();
-
-    function pump() {
-      const prevT = state.t;
-      const elapsed = (performance.now() - startWall) / 1000;
-      state.t = Math.min(DURATION, elapsed);
-      processAudioCues(prevT, state.t);
-      renderFrame(state.t);
-      updateUI();
-      const pct = Math.min(100, Math.round((state.t / DURATION) * 100));
-      exportPct.textContent = `${pct}%`;
-      exportBarFill.style.width = `${pct}%`;
-      if (elapsed >= DURATION + 0.15) {
-        recorder.stop();
-        return;
-      }
-      requestAnimationFrame(pump);
-    }
-    requestAnimationFrame(pump);
+    const candidates = getExportCandidates(Boolean(state.soundOn));
+    runSingleExportAttempt(candidates, 0);
   }
 
   // Event bindings (strict CSP — zero inline handlers)
