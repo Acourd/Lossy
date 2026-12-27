@@ -186,7 +186,6 @@
     'Título': 'Title',
     'Origen': 'Source',
     'Modelo': 'Model',
-    'Mensajes': 'Messages',
     'Fecha de última captura o actualización': 'Date of the last capture or update',
     'Actualizada': 'Updated',
     'Integridad': 'Integrity',
