@@ -77,12 +77,14 @@
       const maybePromise = globalScope.chrome.storage.local.get(UI_LANG_KEY, (stored) => {
         if (stored && typeof stored === 'object' && Object.prototype.hasOwnProperty.call(stored, UI_LANG_KEY)) {
           setLanguage(stored[UI_LANG_KEY] === 'es' ? 'es' : 'en');
+          if (typeof refreshDockLocale === 'function') refreshDockLocale();
         }
       });
       if (maybePromise && typeof maybePromise.then === 'function') {
         maybePromise.then((stored) => {
           if (stored && typeof stored === 'object' && Object.prototype.hasOwnProperty.call(stored, UI_LANG_KEY)) {
             setLanguage(stored[UI_LANG_KEY] === 'es' ? 'es' : 'en');
+            if (typeof refreshDockLocale === 'function') refreshDockLocale();
           }
         }).catch(() => {});
       }

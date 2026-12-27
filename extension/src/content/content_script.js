@@ -486,23 +486,35 @@
       src = (typeof imgElem.getAttribute === 'function' ? imgElem.getAttribute('src') : null) || imgElem.src || '';
     }
     if (!src) return null;
-    if (src.startsWith('data:image/')) return src;
+    if (/^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(src)) return src;
+    if (src.startsWith('data:')) return null;
 
     // 1. Intento sincrónico vía canvas
     const syncDataUri = extractImageDataUri(imgElem || { src, getAttribute: () => src });
     if (syncDataUri) return syncDataUri;
 
-    // 2. Intento por fetch autenticado en la página de ChatGPT con timeout y señal compartida
+    // 2. Intento por fetch autenticado en la página de ChatGPT con allowlist, redirect:error y límite de tamaño
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const onExternalAbort = () => controller?.abort();
     if (externalSignal && controller) externalSignal.addEventListener('abort', onExternalAbort, { once: true });
     const timer = controller ? setTimeout(() => controller.abort(), 1200) : null;
     try {
-      if (typeof fetch === 'function' && (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/'))) {
-        const resp = await fetch(src, { credentials: 'include', signal: controller?.signal });
+      if (typeof fetch === 'function' && (src.startsWith('https://') || src.startsWith('/'))) {
+        const pageOrigin = (typeof window !== 'undefined' && window.location) ? window.location.origin : 'https://chatgpt.com';
+        let parsed;
+        try { parsed = new URL(src, pageOrigin); } catch (_) { return null; }
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+        const host = parsed.hostname.toLowerCase();
+        const trustedHost = parsed.origin === pageOrigin || /(?:^|\.)(?:oaiusercontent\.com|chatgpt\.com|openai\.com)$/.test(host);
+        if (!trustedHost) return null;
+        const resp = await fetch(parsed.href, { credentials: 'include', redirect: 'error', signal: controller?.signal });
         if (resp && resp.ok && !controller?.signal?.aborted) {
+          const contentLen = Number(resp.headers?.get('content-length') || 0);
+          if (contentLen > 15 * 1024 * 1024) return null;
           const blob = await resp.blob();
-          if (controller?.signal?.aborted) return null;
+          if (controller?.signal?.aborted || !blob || !blob.size || blob.size > 15 * 1024 * 1024) return null;
+          const declaredMime = String(blob.type || '').split(';')[0].trim().toLowerCase();
+          if (declaredMime && !/^image\/(?:png|jpe?g|gif|webp|avif)$/i.test(declaredMime) && declaredMime !== 'application/octet-stream') return null;
           if (typeof FileReader !== 'undefined') {
             return await new Promise((resolve) => {
               const reader = new FileReader();
@@ -955,33 +967,29 @@
       if (typeof window !== 'undefined') {
         window.__LINER_HARVEST_LOG__ = diag;
       }
-      try {
-        if (typeof document !== 'undefined' && document.documentElement) {
-          document.documentElement.dataset.linerHarvestLog = JSON.stringify(diag);
-        }
-      } catch (_) {}
-
-      try {
-        console.group('[AICP/Liner Telemetry] Causal Harvest Diagnostics - RED-C1-003');
-        console.log('Motivo de Terminacion:', diag.terminationReason);
-        console.log('Contenedor:', diag.container);
-        console.log('Turnos: Acumulados=' + diag.finalAccumulatedCount + ' | Inicio=' + diag.firstTurnExtracted + ' | Fin=' + diag.lastTurnExtracted);
-        console.table(diag.steps.map(s => ({
-          iter: s.iteration,
-          phase: s.phase,
-          scrollTop: s.scrollTop,
-          targetPos: s.targetPos,
-          scrollHeight: s.scrollHeight,
-          windowTurns: s.turnsInWindow,
-          overlap: s.overlap,
-          added: s.turnsAdded,
-          totalAcc: s.accumulatedAfter,
-          domChanged: s.domChanged,
-          head: s.windowHeadSnippet,
-          tail: s.windowTailSnippet
-        })));
-        console.groupEnd();
-      } catch (_) {}
+      if (typeof window !== 'undefined' && window.__LOSSY_DEBUG__ === true) {
+        try {
+          console.group('[Lossy Telemetry] Causal Harvest Diagnostics - RED-C1-003');
+          console.log('Motivo de Terminacion:', diag.terminationReason);
+          console.log('Contenedor:', diag.container);
+          console.log('Turnos: Acumulados=' + diag.finalAccumulatedCount + ' | Inicio=' + diag.firstTurnExtracted + ' | Fin=' + diag.lastTurnExtracted);
+          console.table(diag.steps.map(s => ({
+            iter: s.iteration,
+            phase: s.phase,
+            scrollTop: s.scrollTop,
+            targetPos: s.targetPos,
+            scrollHeight: s.scrollHeight,
+            windowTurns: s.turnsInWindow,
+            overlap: s.overlap,
+            added: s.turnsAdded,
+            totalAcc: s.accumulatedAfter,
+            domChanged: s.domChanged,
+            head: s.windowHeadSnippet,
+            tail: s.windowTailSnippet
+          })));
+          console.groupEnd();
+        } catch (_) {}
+      }
     }
 
     // Caso 1: Solo salir anticipadamente si el contenedor NO es desplazable (sin virtualización pendiente)

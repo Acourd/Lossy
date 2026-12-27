@@ -7,7 +7,7 @@ Integra el monograma aprobado en popup, workspace, documentos, vista previa e ic
 # Lossy 1.6.0 — Lector completo y migración de historial
 
 
-Recarga Lossy desde la página de extensiones del navegador y vuelve a abrir su workspace. La actualización se aplica a la extensión de Ayzok; no es necesario reinstalarla ni borrar su biblioteca.
+Recarga Lossy desde la página de extensiones del navegador y vuelve a abrir su workspace. La actualización se aplica a la extensión de Lossy; no es necesario reinstalarla ni borrar su biblioteca.
 
 ## Vista completa
 

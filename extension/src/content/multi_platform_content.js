@@ -426,7 +426,17 @@
   async function fetchAsDataUri(url, externalSignal) {
     if (!url) return null;
     if (/^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(url)) return { dataURI: url, mimeType: url.slice(5, url.indexOf(';')) };
-    if (!/^(?:https?:|blob:)/i.test(url)) return null;
+    if (!/^(?:https:|blob:)/i.test(url)) return null;
+    if (/^https:/i.test(url)) {
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+        const pageOrigin = (typeof window !== 'undefined' && window.location) ? window.location.origin : '';
+        const host = parsed.hostname.toLowerCase();
+        const trustedHost = /(?:^|\.)(?:googleusercontent\.com|gstatic\.com|gemini\.google\.com|lh3\.google\.com|claude\.ai|anthropic\.com|oaiusercontent\.com|chatgpt\.com|openai\.com)$/.test(host);
+        if (parsed.origin !== pageOrigin && !trustedHost) return null;
+      } catch (_) { return null; }
+    }
     const perReq = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const onExternalAbort = () => perReq?.abort();
     if (externalSignal) {
@@ -435,7 +445,7 @@
     }
     const timer = perReq ? setTimeout(() => perReq.abort(), FETCH_TIMEOUT_MS) : null;
     try {
-      const res = await fetch(url, { credentials: 'include', signal: perReq?.signal });
+      const res = await fetch(url, { credentials: 'include', redirect: 'error', signal: perReq?.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const contentLen = Number(res.headers?.get('content-length') || 0);
       if (contentLen > MAX_IMAGE_BYTES) return null;

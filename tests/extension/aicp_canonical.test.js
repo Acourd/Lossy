@@ -713,14 +713,16 @@ test('AICP Content Script: telemetría diagnóstica RED-C1-003 y computeOverlap'
     'domChanged',
     'stepDurationMs',
     'terminationReason',
-    '__LINER_HARVEST_LOG__',
-    'linerHarvestLog'
+    '__LINER_HARVEST_LOG__'
   ];
 
   requiredTelemetryFields.forEach(field => {
     assertions++;
     assert.ok(contentScriptSource.includes(field) || contentScriptSource.toLowerCase().includes(field.toLowerCase()), `Content script debe incluir el campo de telemetría ${field}`);
   });
+
+  assertions++;
+  assert.ok(!contentScriptSource.includes('dataset.linerHarvestLog'), 'Content script must not expose chat snippets to Main World DOM dataset');
 
   assert.equal(assertions, 19, 'Debe ejecutar exactamente 19 aserciones físicas de telemetría RED-C1-003');
 });

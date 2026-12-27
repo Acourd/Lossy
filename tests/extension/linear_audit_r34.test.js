@@ -542,6 +542,7 @@ test('R34 P1-3: primera captura tras navegación SPA A->B en Claude y Gemini rec
       globalThis: null,
       Lossy: { MultiPlatform: adapter },
       AbortController,
+      URL,
       setTimeout,
       clearTimeout
     };
@@ -761,11 +762,12 @@ test('R34 P1-3: primera captura tras navegación SPA A->B en Claude y Gemini rec
     };
 
     // 1. Capturar C cuando mutable_pixel.png?w=512 sirve VERDE
+    const mutHost = spec.platform === 'claude' ? 'claude.ai' : 'lh3.googleusercontent.com';
     historyObj.pushState({}, '', makeCustomUrl('deadbeef0004'));
     mutablePixelMode = 'green';
     multiTurns = [
       { id: 'u_mut_c', role: 'user', text: 'Imagen mutable C', attachments: [] },
-      { id: 'a_mut_c', role: 'assistant', text: '', attachments: [{ kind: 'image', sourceURL: 'https://cdn.test/mutable_pixel.png?w=512' }] }
+      { id: 'a_mut_c', role: 'assistant', text: '', attachments: [{ kind: 'image', sourceURL: `https://${mutHost}/mutable_pixel.png?w=512` }] }
     ];
     const capMutC = await callMsg({ action: 'ACQUIRE_CONVERSATION' });
     assert.equal(capMutC.success, true);
@@ -775,7 +777,7 @@ test('R34 P1-3: primera captura tras navegación SPA A->B en Claude y Gemini rec
     mutablePixelMode = 'yellow';
     multiTurns = [
       { id: 'u_mut_d', role: 'user', text: 'Imagen mutable D nueva', attachments: [] },
-      { id: 'a_mut_d', role: 'assistant', text: '', attachments: [{ kind: 'image', sourceURL: 'https://cdn.test/mutable_pixel.png?w=512' }] }
+      { id: 'a_mut_d', role: 'assistant', text: '', attachments: [{ kind: 'image', sourceURL: `https://${mutHost}/mutable_pixel.png?w=512` }] }
     ];
     const capMutD = await callMsg({ action: 'ACQUIRE_CONVERSATION' });
     assert.equal(capMutD.success, true, `${spec.platform}: URL mutable con bytes nuevos (amarillo) debe descargarse y aceptarse`);
@@ -786,7 +788,7 @@ test('R34 P1-3: primera captura tras navegación SPA A->B en Claude y Gemini rec
     mutablePixelMode = 'green';
     multiTurns = [
       { id: 'u_mut_e', role: 'user', text: 'Pregunta E distinta', attachments: [] },
-      { id: 'a_mut_e_stale', role: 'assistant', text: '', attachments: [{ kind: 'image', sourceURL: 'https://cdn.test/mutable_pixel.png?w=1024' }] }
+      { id: 'a_mut_e_stale', role: 'assistant', text: '', attachments: [{ kind: 'image', sourceURL: `https://${mutHost}/mutable_pixel.png?w=1024` }] }
     ];
     const staleMutE = await callMsg({ action: 'ACQUIRE_CONVERSATION' });
     assert.equal(staleMutE.success, false, `${spec.platform}: imagen verde residual histórica debe seguir rechazándose sin contaminarse por D`);

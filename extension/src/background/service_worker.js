@@ -105,15 +105,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     const rawUrl = typeof request.url === 'string' ? request.url.trim() : '';
     let parsed;
     try { parsed = new URL(rawUrl); } catch (_) { sendResponse({ success: false, error: 'URL inválida' }); return false; }
-    if (parsed.protocol !== 'https:') { sendResponse({ success: false, error: 'Solo se permiten URLs HTTPS' }); return false; }
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) { sendResponse({ success: false, error: 'Solo se permiten URLs HTTPS válidas' }); return false; }
     const host = parsed.hostname.toLowerCase();
-    const allowedHost = /(?:^|\.)(?:googleusercontent\.com|gstatic\.com|google\.com|claude\.ai|anthropic\.com|oaiusercontent\.com|chatgpt\.com|openai\.com)$/.test(host);
+    const allowedHost = /(?:^|\.)(?:googleusercontent\.com|gstatic\.com|gemini\.google\.com|lh3\.google\.com|claude\.ai|anthropic\.com|oaiusercontent\.com|chatgpt\.com|openai\.com)$/.test(host);
     if (!allowedHost) { sendResponse({ success: false, error: 'Dominio de imagen no permitido' }); return false; }
     (async () => {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
       try {
-        const res = await fetch(rawUrl, { credentials: 'include', signal: controller?.signal });
+        const res = await fetch(rawUrl, { credentials: 'include', redirect: 'error', signal: controller?.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const contentLen = Number(res.headers?.get('content-length') || 0);
         if (contentLen > 15 * 1024 * 1024) throw new Error('Imagen demasiado grande');

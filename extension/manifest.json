@@ -81,18 +81,5 @@
     "https://*.usercontent.google.com/*",
     "https://*.anthropic.com/*",
     "https://*.oaiusercontent.com/*"
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "src/workspace/workspace.html",
-        "src/workspace/workspace.css",
-        "src/workspace/workspace.js"
-      ],
-      "matches": [
-        "https://chatgpt.com/*",
-        "https://chat.openai.com/*"
-      ]
-    }
   ]
 }
