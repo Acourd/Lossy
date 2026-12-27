@@ -422,6 +422,19 @@
     'Elige entre 1 y 100 conversaciones desde la biblioteca.': 'Choose between 1 and 100 conversations from the library.',
     'Una fuente ya no está disponible. Vuelve a seleccionarla desde la biblioteca.': 'A source is no longer available. Select it again from the library.',
     'La selección no pertenece al proyecto indicado.': 'The selection does not belong to the specified project.',
+    // Selector de mensajes en página (ChatGPT, Gemini y Claude)
+    'Seleccionar': 'Select',
+    'Seleccionado': 'Selected',
+    'Solo IA': 'AI only',
+    'Copiar limpio': 'Copy clean',
+    'Exportar MD': 'Export MD',
+    'Sin mensajes vigentes seleccionados': 'No active messages selected',
+    'No se pudo copiar al portapapeles': 'Could not copy to clipboard',
+    'Error al exportar Markdown': 'Failed to export Markdown',
+    'Selección de mensajes Lossy': 'Lossy message selection',
+    'Conversación seleccionada': 'Selected conversation',
+    'Usuario': 'User',
+    'IA': 'AI',
   };
 
   const PATTERNS = [
@@ -471,6 +484,10 @@
     [/^Descarga preparada con (\d+) mensajes\.(.*)$/, 'Download ready with $1 messages.$2'],
     [/^(\d+) imágenes no se pudieron abrir\. Actualiza la captura u omite las imágenes para guardar el PDF\.$/, '$1 images could not be opened. Update the capture or omit images to save as PDF.'],
     [/^(\d+) imágenes no están disponibles localmente\. Se indican en el documento\.$/, '$1 images are not available locally. They are noted in the document.'],
+    [/^(\d+) de (\d+) mensajes$/, '$1 of $2 messages'],
+    [/^Copiados (\d+) mensajes$/, 'Copied $1 messages'],
+    [/^Exportados (\d+) mensajes \(\.md\)$/, 'Exported $1 messages (.md)'],
+    [/^Seleccionar mensaje (\d+)$/, 'Select message $1'],
   ];
 
   return { TEXT, PATTERNS };

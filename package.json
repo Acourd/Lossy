@@ -3,7 +3,7 @@
   "version": "1.6.1",
   "private": true,
   "license": "MIT",
-  "description": "Lossy: capa local-first de portabilidad de contexto y conversaciones de IA. Extensión de Chrome sin backend.",
+  "description": "Local-first Chrome extension to save, organize, and export ChatGPT, Gemini, and Claude conversations with zero backend.",
   "scripts": {
     "test": "npm run test:extension",
     "test:extension": "node tests/run_all.js",

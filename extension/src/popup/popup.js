@@ -636,7 +636,7 @@ function initPopup() {
         const err = chrome.runtime.lastError;
         if (err && chrome.scripting && typeof chrome.scripting.executeScript === 'function') {
           chrome.scripting.executeScript(
-            { target: { tabId }, files: ['src/platforms/multi_platform_adapter.js', 'src/content/inpage_selector.js'] },
+            { target: { tabId }, files: ['src/core/i18n/en_strings.js', 'src/core/i18n/translator.js', 'src/platforms/multi_platform_adapter.js', 'src/content/inpage_selector.js'] },
             () => {
               const injectErr = chrome.runtime.lastError;
               if (injectErr) {

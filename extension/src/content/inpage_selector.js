@@ -13,6 +13,81 @@
   const CHECK_CLASS = 'lossy-inpage-check-btn';
   const SELECTED_CLASS = 'lossy-inpage-turn-selected';
   const TURN_HOST_CLASS = 'lossy-inpage-turn-host';
+  const UI_LANG_KEY = 'lossy.uiLanguage';
+
+  // English fallback map used only if LossyI18n is not present (e.g. standalone unit tests)
+  const FALLBACK_EN = {
+    'Seleccionar': 'Select',
+    'Seleccionado': 'Selected',
+    'Todos': 'All',
+    'Solo IA': 'AI only',
+    'Limpiar': 'Clear',
+    'Copiar limpio': 'Copy clean',
+    'Exportar MD': 'Export MD',
+    'Cerrar': 'Close',
+    'Sin mensajes vigentes seleccionados': 'No active messages selected',
+    'No se pudo copiar al portapapeles': 'Could not copy to clipboard',
+    'Error al exportar Markdown': 'Failed to export Markdown',
+    'Selección de mensajes Lossy': 'Lossy message selection',
+    'Conversación seleccionada': 'Selected conversation',
+    'Usuario': 'User',
+    'IA': 'AI'
+  };
+
+  let activeLanguage = 'en';
+
+  function syncLanguageFromI18n() {
+    const i18n = globalScope.LossyI18n;
+    if (i18n && typeof i18n.getLanguage === 'function') {
+      activeLanguage = i18n.getLanguage() === 'es' ? 'es' : 'en';
+    }
+    return activeLanguage;
+  }
+
+  function setLanguage(lang) {
+    activeLanguage = lang === 'es' ? 'es' : 'en';
+    const i18n = globalScope.LossyI18n;
+    if (i18n && typeof i18n.setLanguage === 'function') {
+      i18n.setLanguage(activeLanguage);
+    }
+    return activeLanguage;
+  }
+
+  function tr(esText) {
+    const lang = syncLanguageFromI18n();
+    if (lang === 'es') return esText;
+    const i18n = globalScope.LossyI18n;
+    if (i18n && typeof i18n.translateText === 'function') {
+      const translated = i18n.translateText(esText);
+      if (translated !== esText) return translated;
+    }
+    if (Object.prototype.hasOwnProperty.call(FALLBACK_EN, esText)) {
+      return FALLBACK_EN[esText];
+    }
+    return esText
+      .replace(/^(\d+) de (\d+) mensajes$/, '$1 of $2 messages')
+      .replace(/^Copiados (\d+) mensajes$/, 'Copied $1 messages')
+      .replace(/^Exportados (\d+) mensajes \(\.md\)$/, 'Exported $1 messages (.md)')
+      .replace(/^Seleccionar mensaje (\d+)$/, 'Select message $1');
+  }
+
+  // Hydrate persisted UI language once (default: English; Spanish only when explicitly chosen)
+  if (typeof globalScope.chrome !== 'undefined' && globalScope.chrome.storage && globalScope.chrome.storage.local) {
+    try {
+      const maybePromise = globalScope.chrome.storage.local.get(UI_LANG_KEY, (stored) => {
+        if (stored && typeof stored === 'object' && Object.prototype.hasOwnProperty.call(stored, UI_LANG_KEY)) {
+          setLanguage(stored[UI_LANG_KEY] === 'es' ? 'es' : 'en');
+        }
+      });
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then((stored) => {
+          if (stored && typeof stored === 'object' && Object.prototype.hasOwnProperty.call(stored, UI_LANG_KEY)) {
+            setLanguage(stored[UI_LANG_KEY] === 'es' ? 'es' : 'en');
+          }
+        }).catch(() => {});
+      }
+    } catch (_) { /* ignore missing extension storage */ }
+  }
 
   function detectPlatform(url) {
     const u = String(url || '').toLowerCase();
@@ -120,10 +195,10 @@
   }
 
   function buildSelectedMarkdown(turns, meta = {}) {
-    const title = String(meta.title || 'Conversación seleccionada').trim();
+    const title = String(meta.title || tr('Conversación seleccionada')).trim();
     const platform = String(meta.platform || 'ai');
     const url = String(meta.url || '');
-    const platformLabel = platform === 'chatgpt' ? 'ChatGPT' : platform === 'gemini' ? 'Gemini' : platform === 'claude' ? 'Claude' : 'IA';
+    const platformLabel = platform === 'chatgpt' ? 'ChatGPT' : platform === 'gemini' ? 'Gemini' : platform === 'claude' ? 'Claude' : tr('IA');
     const exportedAt = meta.exportedAt || new Date().toISOString();
 
     const frontmatter = [
@@ -139,7 +214,7 @@
     ].filter((line) => line !== null).join('\n');
 
     const body = turns.map((t, idx) => {
-      const author = t.role === 'user' ? 'Usuario' : platformLabel;
+      const author = t.role === 'user' ? tr('Usuario') : platformLabel;
       return `### ${idx + 1}. ${author}\n\n${t.text}`;
     }).join('\n\n---\n\n');
 
@@ -169,6 +244,7 @@
       dockShadow: null,
       statusTimer: null,
       keyHandler: null,
+      storageHandler: null,
       navCheckTimer: null
     };
 
@@ -239,8 +315,9 @@
         }
         if (item.btn) {
           item.btn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+          item.btn.setAttribute('aria-label', tr(`Seleccionar mensaje ${item.index + 1}`));
           const lbl = item.btn.querySelector('.lossy-check-label');
-          if (lbl) lbl.textContent = isSel ? 'Seleccionado' : 'Seleccionar';
+          if (lbl) lbl.textContent = isSel ? tr('Seleccionado') : tr('Seleccionar');
           const mark = item.btn.querySelector('.lossy-check-mark');
           if (mark) mark.style.opacity = isSel ? '1' : '0';
         }
@@ -256,7 +333,7 @@
       const total = state.turns.length;
       const sel = state.selected.size;
       if (countEl) {
-        countEl.textContent = notice || `${sel} de ${total} mensajes`;
+        countEl.textContent = notice || tr(`${sel} de ${total} mensajes`);
       }
       if (copyBtn) copyBtn.disabled = sel === 0;
       if (exportBtn) exportBtn.disabled = sel === 0;
@@ -365,11 +442,11 @@
       if (!isContextStillValid()) return false;
       const turns = collectSelectedTurns();
       if (turns.length === 0) {
-        flashDockNotice('Sin mensajes vigentes seleccionados');
+        flashDockNotice(tr('Sin mensajes vigentes seleccionados'));
         return false;
       }
       const md = buildSelectedMarkdown(turns, {
-        title: (doc && doc.title) || 'Conversación seleccionada',
+        title: (doc && doc.title) || tr('Conversación seleccionada'),
         platform: state.platform,
         url: win && win.location ? win.location.href : ''
       });
@@ -391,14 +468,14 @@
             ta.remove();
           }
           if (!execOk) {
-            flashDockNotice('No se pudo copiar al portapapeles');
+            flashDockNotice(tr('No se pudo copiar al portapapeles'));
             return false;
           }
         }
-        flashDockNotice(`Copiados ${turns.length} mensajes`);
+        flashDockNotice(tr(`Copiados ${turns.length} mensajes`));
         return true;
       } catch (_) {
-        flashDockNotice('No se pudo copiar al portapapeles');
+        flashDockNotice(tr('No se pudo copiar al portapapeles'));
         return false;
       }
     }
@@ -407,10 +484,10 @@
       if (!isContextStillValid()) return false;
       const turns = collectSelectedTurns();
       if (turns.length === 0) {
-        flashDockNotice('Sin mensajes vigentes seleccionados');
+        flashDockNotice(tr('Sin mensajes vigentes seleccionados'));
         return false;
       }
-      const title = (doc && doc.title) || 'Conversación seleccionada';
+      const title = (doc && doc.title) || tr('Conversación seleccionada');
       const md = buildSelectedMarkdown(turns, {
         title,
         platform: state.platform,
@@ -427,10 +504,10 @@
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        flashDockNotice(`Exportados ${turns.length} mensajes (.md)`);
+        flashDockNotice(tr(`Exportados ${turns.length} mensajes (.md)`));
         return true;
       } catch (_) {
-        flashDockNotice('Error al exportar Markdown');
+        flashDockNotice(tr('Error al exportar Markdown'));
         return false;
       }
     }
@@ -501,7 +578,7 @@
       const dock = doc.createElement('div');
       dock.className = 'dock';
       dock.setAttribute('role', 'region');
-      dock.setAttribute('aria-label', 'Selección de mensajes Lossy');
+      dock.setAttribute('aria-label', tr('Selección de mensajes Lossy'));
 
       const count = doc.createElement('span');
       count.id = 'lossy-dock-count';
@@ -526,13 +603,13 @@
       };
 
       dock.appendChild(mkSep());
-      dock.appendChild(mkBtn('lossy-dock-all', 'Todos', '', selectAll));
-      dock.appendChild(mkBtn('lossy-dock-ai', 'Solo IA', '', selectAssistantOnly));
-      dock.appendChild(mkBtn('lossy-dock-clear', 'Limpiar', 'ghost', clearSelection));
+      dock.appendChild(mkBtn('lossy-dock-all', tr('Todos'), '', selectAll));
+      dock.appendChild(mkBtn('lossy-dock-ai', tr('Solo IA'), '', selectAssistantOnly));
+      dock.appendChild(mkBtn('lossy-dock-clear', tr('Limpiar'), 'ghost', clearSelection));
       dock.appendChild(mkSep());
-      dock.appendChild(mkBtn('lossy-dock-copy', 'Copiar limpio', '', () => { copySelected(); }));
-      dock.appendChild(mkBtn('lossy-dock-export', 'Exportar MD', 'primary', () => { exportSelectedMarkdown(); }));
-      dock.appendChild(mkBtn('lossy-dock-close', 'Cerrar', 'ghost', stop));
+      dock.appendChild(mkBtn('lossy-dock-copy', tr('Copiar limpio'), '', () => { copySelected(); }));
+      dock.appendChild(mkBtn('lossy-dock-export', tr('Exportar MD'), 'primary', () => { exportSelectedMarkdown(); }));
+      dock.appendChild(mkBtn('lossy-dock-close', tr('Cerrar'), 'ghost', stop));
 
       shadow.appendChild(style);
       shadow.appendChild(dock);
@@ -548,7 +625,7 @@
       btn.className = CHECK_CLASS;
       btn.setAttribute(UI_ATTR, 'true');
       btn.setAttribute('aria-pressed', 'false');
-      btn.setAttribute('aria-label', `Seleccionar mensaje ${idx + 1}`);
+      btn.setAttribute('aria-label', tr(`Seleccionar mensaje ${idx + 1}`));
 
       const box = doc.createElement('span');
       box.className = 'lossy-check-box';
@@ -562,7 +639,7 @@
 
       const label = doc.createElement('span');
       label.className = 'lossy-check-label';
-      label.textContent = 'Seleccionar';
+      label.textContent = tr('Seleccionar');
 
       btn.appendChild(box);
       btn.appendChild(label);
@@ -614,6 +691,14 @@
         }, 700);
       }
 
+      if (globalScope.chrome && globalScope.chrome.storage && globalScope.chrome.storage.onChanged && typeof globalScope.chrome.storage.onChanged.addListener === 'function') {
+        state.storageHandler = (changes, areaName) => {
+          if (areaName !== 'local' || !changes || !changes[UI_LANG_KEY]) return;
+          setLanguage(changes[UI_LANG_KEY].newValue === 'es' ? 'es' : 'en');
+          refreshDockLocale();
+        };
+        globalScope.chrome.storage.onChanged.addListener(state.storageHandler);
+      }
       return { active: true, turnCount: state.turns.length, platform: state.platform };
     }
 
@@ -629,6 +714,10 @@
       if (state.keyHandler && doc && typeof doc.removeEventListener === 'function') {
         doc.removeEventListener('keydown', state.keyHandler);
         state.keyHandler = null;
+      }
+      if (state.storageHandler && globalScope.chrome && globalScope.chrome.storage && globalScope.chrome.storage.onChanged && typeof globalScope.chrome.storage.onChanged.removeListener === 'function') {
+        globalScope.chrome.storage.onChanged.removeListener(state.storageHandler);
+        state.storageHandler = null;
       }
       for (const item of state.turns) {
         if (item.btn && item.btn.remove) item.btn.remove();
@@ -657,6 +746,27 @@
       return state.active ? stop() : start();
     }
 
+    function refreshDockLocale() {
+      if (!state.active) return;
+      if (state.dockShadow) {
+        const dock = state.dockShadow.querySelector ? state.dockShadow.querySelector('.dock') : null;
+        if (dock && typeof dock.setAttribute === 'function') dock.setAttribute('aria-label', tr('Selección de mensajes Lossy'));
+        const map = {
+          'lossy-dock-all': 'Todos',
+          'lossy-dock-ai': 'Solo IA',
+          'lossy-dock-clear': 'Limpiar',
+          'lossy-dock-copy': 'Copiar limpio',
+          'lossy-dock-export': 'Exportar MD',
+          'lossy-dock-close': 'Cerrar'
+        };
+        for (const [id, esText] of Object.entries(map)) {
+          const el = state.dockShadow.getElementById ? state.dockShadow.getElementById(id) : null;
+          if (el) el.textContent = tr(esText);
+        }
+      }
+      updateTurnVisuals();
+    }
+
     return {
       start,
       stop,
@@ -668,6 +778,7 @@
       collectSelectedTurns,
       copySelected,
       exportSelectedMarkdown,
+      refreshDockLocale,
       getState: () => ({
         active: state.active,
         platform: state.platform,
@@ -717,6 +828,8 @@
     extractCleanTurnText,
     buildSelectedMarkdown,
     makeSafeFilename,
+    setLanguage,
+    tr,
     createController
   };
 

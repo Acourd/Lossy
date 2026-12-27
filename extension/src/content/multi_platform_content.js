@@ -7,6 +7,15 @@
 (function () {
   'use strict';
 
+  if (typeof LossyI18n !== 'undefined') {
+    LossyI18n.setLanguage('en');
+    try {
+      chrome.storage.local.get('lossy.uiLanguage').then(stored => {
+        LossyI18n.setLanguage(stored['lossy.uiLanguage'] === 'es' ? 'es' : 'en');
+      }).catch(() => {});
+    } catch (_) { /* sin API de extensión */ }
+  }
+
   if (typeof window !== 'undefined') {
     if (window.__LOSSY_MULTI_CS_INIT__) return;
     window.__LOSSY_MULTI_CS_INIT__ = true;

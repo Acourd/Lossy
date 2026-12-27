@@ -78,3 +78,53 @@ test('translates Document Studio controls and dynamic status messages to English
   assert.equal(i18n.translateText('A4 · Vertical'), 'A4 · Portrait');
   assert.equal(i18n.translateText('Una o más fuentes son capturas parciales (solo mensajes disponibles en el DOM).'), 'One or more sources are partial captures (only messages available in the DOM).');
 });
+
+test('manifest default_locale is en, _locales keys match, and claude/gemini inject i18n scripts', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../../extension/manifest.json'), 'utf8'));
+  const enMsgs = JSON.parse(fs.readFileSync(path.join(__dirname, '../../extension/_locales/en/messages.json'), 'utf8'));
+  const esMsgs = JSON.parse(fs.readFileSync(path.join(__dirname, '../../extension/_locales/es/messages.json'), 'utf8'));
+
+  assert.equal(manifest.default_locale, 'en');
+  assert.deepEqual(Object.keys(enMsgs).sort(), Object.keys(esMsgs).sort());
+  for (const key of Object.keys(enMsgs)) {
+    assert.ok(enMsgs[key].message && enMsgs[key].message.trim().length > 0, `Missing EN message for ${key}`);
+    assert.ok(esMsgs[key].message && esMsgs[key].message.trim().length > 0, `Missing ES message for ${key}`);
+  }
+
+  for (const entry of manifest.content_scripts) {
+    assert.ok(entry.js.includes('src/core/i18n/en_strings.js'), `Missing en_strings.js for ${entry.matches.join(',')}`);
+    assert.ok(entry.js.includes('src/core/i18n/translator.js'), `Missing translator.js for ${entry.matches.join(',')}`);
+    assert.ok(entry.js.indexOf('src/core/i18n/en_strings.js') < entry.js.indexOf('src/core/i18n/translator.js'));
+    assert.ok(entry.js.indexOf('src/core/i18n/translator.js') < entry.js.indexOf('src/content/inpage_selector.js'));
+  }
+});
+
+test('inpage_selector translates visible labels cleanly in EN default and ES mode', () => {
+  const selectorMod = require('../../extension/src/content/inpage_selector.js');
+  i18n.setLanguage('en');
+  selectorMod.setLanguage('en');
+  assert.equal(i18n.translateText('Seleccionar'), 'Select');
+  assert.equal(i18n.translateText('Seleccionado'), 'Selected');
+  assert.equal(i18n.translateText('Solo IA'), 'AI only');
+  assert.equal(i18n.translateText('Copiar limpio'), 'Copy clean');
+  assert.equal(i18n.translateText('Exportar MD'), 'Export MD');
+  assert.equal(i18n.translateText('2 de 5 mensajes'), '2 of 5 messages');
+  assert.equal(i18n.translateText('Copiados 3 mensajes'), 'Copied 3 messages');
+  assert.equal(i18n.translateText('Exportados 3 mensajes (.md)'), 'Exported 3 messages (.md)');
+  assert.equal(i18n.translateText('Seleccionar mensaje 4'), 'Select message 4');
+
+  const mdEn = selectorMod.buildSelectedMarkdown([{ role: 'user', text: 'Hello' }, { role: 'assistant', text: 'Hi' }], { platform: 'claude' });
+  assert.ok(mdEn.includes('### 1. User'));
+  assert.ok(mdEn.includes('# Selected conversation'));
+  assert.ok(!mdEn.includes('Usuario'));
+
+  selectorMod.setLanguage('es');
+  i18n.setLanguage('es');
+  const mdEs = selectorMod.buildSelectedMarkdown([{ role: 'user', text: 'Hola' }], { platform: 'gemini' });
+  assert.ok(mdEs.includes('### 1. Usuario'));
+  assert.ok(mdEs.includes('# Conversación seleccionada'));
+  selectorMod.setLanguage('en');
+  i18n.setLanguage('en');
+});

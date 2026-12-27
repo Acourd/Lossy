@@ -2750,7 +2750,7 @@ test('Lossy P2: Formal Rebranding — Icons, Manifest, Brand Text, and Zero-Emoj
   const manifestPath = path.resolve(__dirname, '../../extension/manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
-  // El nombre se resuelve desde _locales (español por defecto, inglés en navegadores en inglés).
+  // El nombre se resuelve desde _locales (inglés por defecto, español en navegadores en español).
   const esMessages = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../extension/_locales/es/messages.json'), 'utf8'));
   const enMessages = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../extension/_locales/en/messages.json'), 'utf8'));
   const resolveMessage = (value, messages) => {
@@ -2758,7 +2758,7 @@ test('Lossy P2: Formal Rebranding — Icons, Manifest, Brand Text, and Zero-Emoj
     return key ? messages[key[1]].message : value;
   };
   assertions++;
-  assert.equal(manifest.default_locale, 'es');
+  assert.equal(manifest.default_locale, 'en');
   assertions++;
   assert.equal(resolveMessage(manifest.name, esMessages), 'Lossy — AI Context Portability');
   assertions++;

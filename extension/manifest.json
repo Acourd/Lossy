@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "default_locale": "es",
+  "default_locale": "en",
   "name": "__MSG_extensionName__",
   "short_name": "Lossy",
   "version": "1.6.1",
@@ -55,6 +55,8 @@
         "https://gemini.google.com/*"
       ],
       "js": [
+        "src/core/i18n/en_strings.js",
+        "src/core/i18n/translator.js",
         "src/platforms/multi_platform_adapter.js",
         "src/content/multi_platform_content.js",
         "src/content/inpage_selector.js"
